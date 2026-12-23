@@ -14,6 +14,16 @@ export interface StoredTokens {
   clientId?: string;
 }
 
+export interface StoredDeviceSession {
+  clientId: string;
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  verificationUriComplete?: string;
+  expiresAt: number;
+  intervalSeconds: number;
+}
+
 export interface TokenResponse {
   access_token: string;
   refresh_token?: string;
@@ -71,6 +81,19 @@ export interface IdentityLike {
   }): Promise<string | undefined>;
 }
 
+export interface RuntimeLike {
+  getPlatformInfo?: () => Promise<{ os?: string }>;
+}
+
+export function isCompleteIdentity(
+  identity: Partial<IdentityLike> | null | undefined,
+): identity is IdentityLike {
+  return (
+    typeof identity?.launchWebAuthFlow === 'function' &&
+    typeof identity?.getRedirectURL === 'function'
+  );
+}
+
 export type FetchFn = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -80,7 +103,8 @@ export type SleepFn = (ms: number, signal?: AbortSignal) => Promise<void>;
 
 export interface AuthDependencies {
   storage: StorageAreaLike;
-  identity: IdentityLike;
+  identity?: Partial<IdentityLike> | null;
+  runtime?: RuntimeLike | null;
   fetchFn: FetchFn;
   now: () => number;
   sleep: SleepFn;

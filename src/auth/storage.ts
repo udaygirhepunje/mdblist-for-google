@@ -1,6 +1,11 @@
 import type { RateLimitSnapshot, UserSummary } from '../shared/types';
 import { CLEAR_ON_SIGN_OUT_PREFIXES, STORAGE_KEYS } from './config';
-import type { StorageAreaLike, StoredTokens } from './types';
+import {
+  ensureHttpsUrl,
+  type StorageAreaLike,
+  type StoredDeviceSession,
+  type StoredTokens,
+} from './types';
 
 function isValidTokens(value: unknown): value is StoredTokens {
   if (typeof value !== 'object' || value === null) {
@@ -34,6 +39,38 @@ function isValidUserSummary(value: unknown): value is UserSummary {
   }
   const record = value as Partial<UserSummary>;
   return typeof record.username === 'string' && record.username.length > 0;
+}
+
+function isValidDeviceSession(value: unknown): value is StoredDeviceSession {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+  const record = value as Partial<StoredDeviceSession>;
+  if (
+    typeof record.clientId !== 'string' ||
+    record.clientId.length === 0 ||
+    typeof record.deviceCode !== 'string' ||
+    record.deviceCode.length === 0 ||
+    typeof record.userCode !== 'string' ||
+    record.userCode.length === 0 ||
+    typeof record.verificationUri !== 'string' ||
+    ensureHttpsUrl(record.verificationUri) === null ||
+    typeof record.expiresAt !== 'number' ||
+    !Number.isFinite(record.expiresAt) ||
+    typeof record.intervalSeconds !== 'number' ||
+    !Number.isFinite(record.intervalSeconds) ||
+    record.intervalSeconds <= 0
+  ) {
+    return false;
+  }
+  if (
+    record.verificationUriComplete !== undefined &&
+    (typeof record.verificationUriComplete !== 'string' ||
+      ensureHttpsUrl(record.verificationUriComplete) === null)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export async function getStoredTokens(
@@ -81,12 +118,34 @@ export async function setStoredRateLimit(
   await storage.set({ [STORAGE_KEYS.rateLimit]: snapshot });
 }
 
+export async function getStoredDeviceSession(
+  storage: StorageAreaLike,
+): Promise<StoredDeviceSession | null> {
+  const result = await storage.get(STORAGE_KEYS.deviceSession);
+  const session = result[STORAGE_KEYS.deviceSession];
+  return isValidDeviceSession(session) ? session : null;
+}
+
+export async function setStoredDeviceSession(
+  storage: StorageAreaLike,
+  session: StoredDeviceSession,
+): Promise<void> {
+  await storage.set({ [STORAGE_KEYS.deviceSession]: session });
+}
+
+export async function clearStoredDeviceSession(
+  storage: StorageAreaLike,
+): Promise<void> {
+  await storage.remove(STORAGE_KEYS.deviceSession);
+}
+
 export async function clearAuthStorage(storage: StorageAreaLike): Promise<void> {
   const all = await storage.get(null);
   const keysToRemove = new Set<string>([
     STORAGE_KEYS.tokens,
     STORAGE_KEYS.user,
     STORAGE_KEYS.rateLimit,
+    STORAGE_KEYS.deviceSession,
   ]);
 
   for (const key of Object.keys(all)) {

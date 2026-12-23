@@ -14,6 +14,7 @@ export function getAuthService(): AuthService {
     defaultAuthService = createAuthService({
       storage: browser.storage.local,
       identity: browser.identity,
+      runtime: browser.runtime,
     });
   }
   return defaultAuthService;
@@ -63,9 +64,12 @@ export {
 } from './rateLimit';
 export {
   clearAuthStorage,
+  clearStoredDeviceSession,
+  getStoredDeviceSession,
   getStoredRateLimit,
   getStoredTokens,
   getStoredUser,
+  setStoredDeviceSession,
   setStoredRateLimit,
   setStoredTokens,
   setStoredUser,
@@ -91,6 +95,7 @@ export {
 export {
   AuthError,
   isAuthError,
+  isCompleteIdentity,
   toAuthErrorPayload,
   type AuthAdapter,
   type AuthAdapterContext,
@@ -98,8 +103,10 @@ export {
   type DeviceAuthorizationResponse,
   type FetchFn,
   type IdentityLike,
+  type RuntimeLike,
   type SleepFn,
   type StorageAreaLike,
+  type StoredDeviceSession,
   type StoredTokens,
   type TokenResponse,
 } from './types';

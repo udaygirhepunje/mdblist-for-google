@@ -69,12 +69,14 @@ export type AuthStatus =
       state: 'signed_out';
       clientConfigured?: boolean;
       deviceClientConfigured?: boolean;
+      pkceSupported?: boolean;
     }
   | {
       state: 'signed_in';
       user?: UserSummary;
       clientConfigured?: boolean;
       deviceClientConfigured?: boolean;
+      pkceSupported?: boolean;
     };
 
 export type MdblistErrorKind =

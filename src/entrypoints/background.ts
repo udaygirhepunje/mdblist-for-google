@@ -21,7 +21,7 @@ import type { AuthStatus, DeviceCodeState } from '../shared/types';
 import { getSettings, setSettings } from '../shared/settings';
 
 const OPEN_POPUP_FALLBACK_MESSAGE =
-  'Click the MDBList for Google icon in your browser toolbar to sign in.';
+  'Click the MDBList for Google icon in your browser toolbar or extensions menu to sign in.';
 
 async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
   const actionApi = browser.action as { openPopup?: () => Promise<void> } | undefined;
@@ -52,6 +52,9 @@ export default defineBackground(() => {
     ]);
   });
   const coordinator = getMediaCoordinator();
+  void auth.restoreDeviceFlowState().catch(() => {
+    // Best-effort resume of an active device code session after wake-up.
+  });
 
   browser.runtime.onMessage.addListener((message: unknown) => {
     if (!isExtensionMessage(message)) {
@@ -92,7 +95,7 @@ export default defineBackground(() => {
       }
 
       case 'AUTH_DEVICE_STATUS': {
-        return Promise.resolve(auth.getDeviceFlowState() as DeviceCodeState);
+        return auth.restoreDeviceFlowState() as Promise<DeviceCodeState>;
       }
 
       case 'AUTH_DEVICE_CANCEL': {
