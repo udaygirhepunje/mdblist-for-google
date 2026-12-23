@@ -3,6 +3,8 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { ensureWatchlistCardStyles } from '../content/cardStyles';
 import {
   WatchlistCard,
+  type PickerOpenMode,
+  type PickerState,
   type WatchlistCardState,
 } from '../content/WatchlistCard';
 import {
@@ -80,14 +82,38 @@ function mapLookupResultToCardState(result: MediaLookupResult): WatchlistCardSta
         ? { kind: 'in_watchlist', candidate: result.candidate }
         : { kind: 'ready', candidate: result.candidate };
     case 'needs_search':
-      return { kind: 'needs_search', query: result.query };
+      return {
+        kind: 'needs_search',
+        query: result.query,
+        ...(result.year !== undefined ? { year: result.year } : {}),
+      };
     case 'not_found':
-      return { kind: 'not_found', query: result.query };
+      return {
+        kind: 'not_found',
+        query: result.query,
+        ...(result.year !== undefined ? { year: result.year } : {}),
+      };
     case 'ambiguous':
-      return { kind: 'needs_search', query: result.query };
+      return {
+        kind: 'ambiguous',
+        candidates: result.candidates,
+        query: result.query,
+        ...(result.year !== undefined ? { year: result.year } : {}),
+      };
     case 'error':
       return { kind: 'error', error: result.error };
   }
+}
+
+function createClosedPickerState(): PickerState {
+  return {
+    open: false,
+    query: '',
+    candidates: [],
+    isSearching: false,
+    hasSearched: false,
+    error: null,
+  };
 }
 
 export default defineContentScript({
@@ -96,9 +122,11 @@ export default defineContentScript({
   main(ctx) {
     let disposed = false;
     let requestSeq = 0;
+    let searchSeq = 0;
     let activeHandle: MountedCardHandle | null = null;
     let activeIdentity: MediaIdentity | null = null;
     let activeState: WatchlistCardState = { kind: 'loading' };
+    let pickerState: PickerState = createClosedPickerState();
 
     const isCurrentRequest = (seq: number, identity: MediaIdentity): boolean =>
       !disposed &&
@@ -106,20 +134,234 @@ export default defineContentScript({
       activeHandle !== null &&
       isSameMediaIdentity(activeIdentity, identity);
 
-    const renderState = (nextState: WatchlistCardState): void => {
-      activeState = nextState;
+    const renderCurrent = (): void => {
       if (!activeHandle || disposed) {
         return;
       }
       ensureWatchlistCardStyles(activeHandle.shadowRoot);
       render(
         h(WatchlistCard, {
-          state: nextState,
+          state: activeState,
+          picker: pickerState,
           onToggleWatchlist: handleToggleWatchlist,
           onSignInClick: handleSignInClick,
           onDismissError: handleDismissError,
+          onOpenPicker: handleOpenPicker,
+          onClosePicker: handleClosePicker,
+          onSearchPicker: handleSearchPicker,
+          onSelectCandidate: handleSelectCandidate,
         }),
         activeHandle.container,
+      );
+    };
+
+    const renderState = (nextState: WatchlistCardState): void => {
+      activeState = nextState;
+      renderCurrent();
+    };
+
+    const setPickerState = (nextPicker: PickerState): void => {
+      pickerState = nextPicker;
+      renderCurrent();
+    };
+
+    const runManualSearch = (rawQuery: string): void => {
+      const query = rawQuery.trim();
+      const identity = activeIdentity;
+      if (!query || !identity) {
+        return;
+      }
+
+      searchSeq += 1;
+      const lookupSeq = requestSeq;
+      const currentSearchSeq = searchSeq;
+
+      setPickerState({
+        open: true,
+        query,
+        candidates: pickerState.candidates,
+        isSearching: true,
+        hasSearched: pickerState.hasSearched,
+        error: null,
+      });
+
+      void (browser.runtime.sendMessage({
+        type: 'MEDIA_SEARCH',
+        payload: { query },
+      }) as Promise<MediaLookupResult>)
+        .then((result) => {
+          if (
+            !isCurrentRequest(lookupSeq, identity) ||
+            currentSearchSeq !== searchSeq ||
+            !pickerState.open
+          ) {
+            return;
+          }
+
+          if (!result || result.status === 'error') {
+            setPickerState({
+              open: true,
+              query,
+              candidates: [],
+              isSearching: false,
+              hasSearched: true,
+              error: result?.error ?? {
+                kind: 'network',
+                message: 'Could not reach MDBList. Check your connection and try again.',
+              },
+            });
+            return;
+          }
+
+          if (result.status === 'unauthenticated') {
+            setPickerState({
+              open: true,
+              query,
+              candidates: [],
+              isSearching: false,
+              hasSearched: true,
+              error: {
+                kind: 'unauthorized',
+                message: 'Your MDBList session expired. Sign in again.',
+              },
+            });
+            return;
+          }
+
+          if (result.status === 'not_found') {
+            setPickerState({
+              open: true,
+              query,
+              candidates: [],
+              isSearching: false,
+              hasSearched: true,
+              error: null,
+            });
+            return;
+          }
+
+          if (result.status === 'ambiguous') {
+            setPickerState({
+              open: true,
+              query,
+              candidates: result.candidates,
+              isSearching: false,
+              hasSearched: true,
+              error: null,
+            });
+            return;
+          }
+
+          if (result.status === 'resolved') {
+            setPickerState({
+              open: true,
+              query,
+              candidates: [result.candidate],
+              isSearching: false,
+              hasSearched: true,
+              error: null,
+            });
+          }
+        })
+        .catch(() => {
+          if (
+            !isCurrentRequest(lookupSeq, identity) ||
+            currentSearchSeq !== searchSeq ||
+            !pickerState.open
+          ) {
+            return;
+          }
+          setPickerState({
+            open: true,
+            query,
+            candidates: [],
+            isSearching: false,
+            hasSearched: true,
+            error: {
+              kind: 'network',
+              message: 'Could not reach MDBList. Check your connection and try again.',
+            },
+          });
+        });
+    };
+
+    const handleClosePicker = (): void => {
+      searchSeq += 1;
+      if (!pickerState.open) {
+        return;
+      }
+      setPickerState({
+        ...pickerState,
+        open: false,
+        isSearching: false,
+      });
+    };
+
+    const handleOpenPicker = (mode: PickerOpenMode): void => {
+      if (pickerState.open) {
+        handleClosePicker();
+        return;
+      }
+
+      if (mode === 'ambiguous' && activeState.kind === 'ambiguous') {
+        setPickerState({
+          open: true,
+          query: activeState.query,
+          candidates: activeState.candidates,
+          isSearching: false,
+          hasSearched: true,
+          error: null,
+        });
+        return;
+      }
+
+      if (
+        mode === 'wrong_match' &&
+        (activeState.kind === 'ready' || activeState.kind === 'in_watchlist')
+      ) {
+        const query = activeState.candidate.title || activeIdentity?.title || '';
+        pickerState = {
+          open: true,
+          query,
+          candidates: [],
+          isSearching: true,
+          hasSearched: false,
+          error: null,
+        };
+        runManualSearch(query);
+        return;
+      }
+
+      if (
+        mode === 'manual_search' &&
+        (activeState.kind === 'not_found' || activeState.kind === 'needs_search')
+      ) {
+        setPickerState({
+          open: true,
+          query: activeState.query,
+          candidates: [],
+          isSearching: false,
+          hasSearched: false,
+          error: null,
+        });
+      }
+    };
+
+    const handleSearchPicker = (query: string): void => {
+      runManualSearch(query);
+    };
+
+    const handleSelectCandidate = (candidate: MediaCandidate): void => {
+      searchSeq += 1;
+      pickerState = {
+        ...pickerState,
+        open: false,
+        isSearching: false,
+      };
+      renderState(
+        candidate.inWatchlist
+          ? { kind: 'in_watchlist', candidate }
+          : { kind: 'ready', candidate },
       );
     };
 
@@ -178,6 +420,8 @@ export default defineContentScript({
         return;
       }
 
+      searchSeq += 1;
+      pickerState = createClosedPickerState();
       const previousKind = action === 'add' ? 'ready' : 'in_watchlist';
       renderState({ kind: 'saving', candidate, pendingAction: action });
 
@@ -222,6 +466,8 @@ export default defineContentScript({
     };
 
     const unmountActiveCard = (): void => {
+      searchSeq += 1;
+      pickerState = createClosedPickerState();
       if (activeHandle) {
         render(null, activeHandle.container);
         activeHandle = null;
@@ -237,6 +483,8 @@ export default defineContentScript({
           return;
         }
         requestSeq += 1;
+        searchSeq += 1;
+        pickerState = createClosedPickerState();
         const seq = requestSeq;
         const identity = toMediaIdentity(handle);
 

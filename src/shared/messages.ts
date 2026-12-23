@@ -8,6 +8,11 @@ import type {
   WatchlistToggleResult,
 } from './types';
 
+export interface MediaSearchInput {
+  query: string;
+  year?: number;
+}
+
 export type ExtensionMessage =
   | { type: 'PING' }
   | { type: 'AUTH_GET_STATUS' }
@@ -19,6 +24,7 @@ export type ExtensionMessage =
   | { type: 'AUTH_REFRESH_ACCOUNT' }
   | { type: 'AUTH_OPEN_POPUP' }
   | { type: 'MEDIA_LOOKUP'; payload: MediaLookupInput }
+  | { type: 'MEDIA_SEARCH'; payload: MediaSearchInput }
   | { type: 'WATCHLIST_TOGGLE'; payload: WatchlistToggleInput };
 
 export interface PingResponse {
@@ -69,9 +75,11 @@ export type ExtensionResponse<M extends ExtensionMessage> = M extends { type: 'P
                   ? AuthOpenPopupResult
                   : M extends { type: 'MEDIA_LOOKUP' }
                     ? MediaLookupResult
-                    : M extends { type: 'WATCHLIST_TOGGLE' }
-                      ? WatchlistToggleResult
-                      : never;
+                    : M extends { type: 'MEDIA_SEARCH' }
+                      ? MediaLookupResult
+                      : M extends { type: 'WATCHLIST_TOGGLE' }
+                        ? WatchlistToggleResult
+                        : never;
 
 const VALID_MESSAGE_TYPES = new Set<string>([
   'PING',
@@ -84,6 +92,7 @@ const VALID_MESSAGE_TYPES = new Set<string>([
   'AUTH_REFRESH_ACCOUNT',
   'AUTH_OPEN_POPUP',
   'MEDIA_LOOKUP',
+  'MEDIA_SEARCH',
   'WATCHLIST_TOGGLE',
 ]);
 
@@ -106,6 +115,22 @@ export function isExtensionMessage(value: unknown): value is ExtensionMessage {
         value.payload.mediaTypeHint === 'show' ||
         value.payload.mediaTypeHint === 'any')
     );
+  }
+  if (value.type === 'MEDIA_SEARCH') {
+    if (
+      !isPlainRecord(value.payload) ||
+      typeof value.payload.query !== 'string' ||
+      value.payload.query.trim().length === 0
+    ) {
+      return false;
+    }
+    if (
+      value.payload.year !== undefined &&
+      (typeof value.payload.year !== 'number' || !Number.isFinite(value.payload.year))
+    ) {
+      return false;
+    }
+    return true;
   }
   if (value.type === 'WATCHLIST_TOGGLE') {
     return (

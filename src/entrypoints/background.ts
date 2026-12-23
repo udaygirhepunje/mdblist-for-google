@@ -1,6 +1,6 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { getAuthService, toAuthErrorPayload } from '../auth';
-import { getMediaCoordinator } from '../mdblist';
+import { getMediaCoordinator, searchMedia } from '../mdblist';
 import { browser } from '../shared/browser';
 import {
   isExtensionMessage,
@@ -113,6 +113,10 @@ export default defineBackground(() => {
 
       case 'MEDIA_LOOKUP': {
         return coordinator.lookupMedia(message.payload);
+      }
+
+      case 'MEDIA_SEARCH': {
+        return searchMedia(message.payload);
       }
 
       case 'WATCHLIST_TOGGLE': {
