@@ -2,6 +2,10 @@ import type {
   AuthErrorPayload,
   AuthStatus,
   DeviceCodeState,
+  MediaLookupInput,
+  MediaLookupResult,
+  WatchlistToggleInput,
+  WatchlistToggleResult,
 } from './types';
 
 export type ExtensionMessage =
@@ -12,7 +16,10 @@ export type ExtensionMessage =
   | { type: 'AUTH_DEVICE_STATUS' }
   | { type: 'AUTH_DEVICE_CANCEL' }
   | { type: 'AUTH_SIGN_OUT' }
-  | { type: 'AUTH_REFRESH_ACCOUNT' };
+  | { type: 'AUTH_REFRESH_ACCOUNT' }
+  | { type: 'AUTH_OPEN_POPUP' }
+  | { type: 'MEDIA_LOOKUP'; payload: MediaLookupInput }
+  | { type: 'WATCHLIST_TOGGLE'; payload: WatchlistToggleInput };
 
 export interface PingResponse {
   ok: true;
@@ -37,6 +44,11 @@ export interface AuthSignOutResult {
   status: AuthStatus;
 }
 
+export interface AuthOpenPopupResult {
+  ok: boolean;
+  fallbackMessage?: string;
+}
+
 export type ExtensionResponse<M extends ExtensionMessage> = M extends { type: 'PING' }
   ? PingResponse
   : M extends { type: 'AUTH_GET_STATUS' }
@@ -53,7 +65,13 @@ export type ExtensionResponse<M extends ExtensionMessage> = M extends { type: 'P
               ? AuthSignOutResult
               : M extends { type: 'AUTH_REFRESH_ACCOUNT' }
                 ? AuthStatusResult
-                : never;
+                : M extends { type: 'AUTH_OPEN_POPUP' }
+                  ? AuthOpenPopupResult
+                  : M extends { type: 'MEDIA_LOOKUP' }
+                    ? MediaLookupResult
+                    : M extends { type: 'WATCHLIST_TOGGLE' }
+                      ? WatchlistToggleResult
+                      : never;
 
 const VALID_MESSAGE_TYPES = new Set<string>([
   'PING',
@@ -64,12 +82,39 @@ const VALID_MESSAGE_TYPES = new Set<string>([
   'AUTH_DEVICE_CANCEL',
   'AUTH_SIGN_OUT',
   'AUTH_REFRESH_ACCOUNT',
+  'AUTH_OPEN_POPUP',
+  'MEDIA_LOOKUP',
+  'WATCHLIST_TOGGLE',
 ]);
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 export function isExtensionMessage(value: unknown): value is ExtensionMessage {
-  if (typeof value !== 'object' || value === null || !('type' in value)) {
+  if (!isPlainRecord(value) || typeof value.type !== 'string') {
     return false;
   }
-  const { type } = value as { type: unknown };
-  return typeof type === 'string' && VALID_MESSAGE_TYPES.has(type);
+  if (!VALID_MESSAGE_TYPES.has(value.type)) {
+    return false;
+  }
+  if (value.type === 'MEDIA_LOOKUP') {
+    return (
+      isPlainRecord(value.payload) &&
+      typeof value.payload.title === 'string' &&
+      (value.payload.mediaTypeHint === 'movie' ||
+        value.payload.mediaTypeHint === 'show' ||
+        value.payload.mediaTypeHint === 'any')
+    );
+  }
+  if (value.type === 'WATCHLIST_TOGGLE') {
+    return (
+      isPlainRecord(value.payload) &&
+      (value.payload.action === 'add' || value.payload.action === 'remove') &&
+      isPlainRecord(value.payload.candidate) &&
+      (value.payload.candidate.mediaType === 'movie' ||
+        value.payload.candidate.mediaType === 'show')
+    );
+  }
+  return true;
 }
