@@ -1,0 +1,117 @@
+import type { RateLimitSnapshot, UserSummary } from '../shared/types';
+
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+export function normalizeResetTimestamp(raw: unknown): string | undefined {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    // Distinguish Unix seconds from milliseconds.
+    const ms = raw > 1e12 ? raw : raw * 1000;
+    const date = new Date(ms);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+  }
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+    if (/^\d+(\.\d+)?$/.test(trimmed)) {
+      return normalizeResetTimestamp(Number(trimmed));
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? trimmed : new Date(parsed).toISOString();
+  }
+
+  return undefined;
+}
+
+export function parseRateLimitHeaders(
+  headers: Headers,
+): RateLimitSnapshot | null {
+  const limit = toFiniteNumber(headers.get('X-RateLimit-Limit'));
+  const remaining = toFiniteNumber(headers.get('X-RateLimit-Remaining'));
+
+  if (limit === null || remaining === null) {
+    return null;
+  }
+
+  const resetAt = normalizeResetTimestamp(headers.get('X-RateLimit-Reset'));
+
+  return {
+    limit,
+    remaining,
+    ...(resetAt ? { resetAt } : {}),
+  };
+}
+
+export function parseUserRateLimit(payload: unknown): RateLimitSnapshot | null {
+  if (typeof payload !== 'object' || payload === null) {
+    return null;
+  }
+  const record = payload as Record<string, unknown>;
+  const limit = toFiniteNumber(record.rate_limit);
+  const remaining = toFiniteNumber(record.rate_limit_remaining);
+
+  if (limit === null || remaining === null) {
+    return null;
+  }
+
+  const resetAt = normalizeResetTimestamp(record.rate_limit_reset);
+
+  return {
+    limit,
+    remaining,
+    ...(resetAt ? { resetAt } : {}),
+  };
+}
+
+export function parseUserResponse(
+  payload: unknown,
+  fallbackRateLimit?: RateLimitSnapshot | null,
+): UserSummary {
+  if (typeof payload !== 'object' || payload === null) {
+    throw new Error('Invalid user response from MDBList.');
+  }
+
+  const record = payload as Record<string, unknown>;
+  const username =
+    typeof record.username === 'string' && record.username.trim().length > 0
+      ? record.username.trim()
+      : typeof record.name === 'string' && record.name.trim().length > 0
+        ? record.name.trim()
+        : 'MDBList user';
+
+  let plan: string | undefined;
+  if (typeof record.plan === 'string' && record.plan.trim().length > 0) {
+    plan = record.plan.trim();
+  } else if (record.is_supporter === true) {
+    plan = 'Supporter';
+  } else if (record.is_supporter === false) {
+    plan = 'Free';
+  }
+
+  const rateLimit = parseUserRateLimit(record) ?? fallbackRateLimit ?? undefined;
+
+  return {
+    username,
+    ...(plan ? { plan } : {}),
+    ...(rateLimit ? { rateLimit } : {}),
+  };
+}
