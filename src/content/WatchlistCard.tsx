@@ -3,6 +3,7 @@ import type { Ref } from 'preact';
 import type {
   MdblistErrorPayload,
   MediaCandidate,
+  WatchedAction,
   WatchlistAction,
 } from '../shared/types';
 import { DisambiguationPicker } from './DisambiguationPicker';
@@ -27,12 +28,14 @@ export type WatchlistCardState =
   | {
       kind: 'ready';
       candidate: MediaCandidate;
+      watchedSaving?: WatchedAction;
       inlineError?: MdblistErrorPayload;
       signInHint?: string;
     }
   | {
       kind: 'in_watchlist';
       candidate: MediaCandidate;
+      watchedSaving?: WatchedAction;
       inlineError?: MdblistErrorPayload;
       signInHint?: string;
     }
@@ -55,6 +58,7 @@ export interface WatchlistCardProps {
   state: WatchlistCardState;
   picker?: PickerState;
   onToggleWatchlist: (action: WatchlistAction, candidate: MediaCandidate) => void;
+  onToggleWatched?: (action: WatchedAction, candidate: MediaCandidate) => void;
   onSignInClick: () => void;
   onDismissError: () => void;
   onCheckClick?: () => void;
@@ -93,6 +97,24 @@ function CheckIcon() {
       aria-hidden="true"
     >
       <path d="M3.2 8.4l3 3 6.6-6.8" />
+    </svg>
+  );
+}
+
+function EyeIcon() {
+  return (
+    <svg
+      class="gtm-icon"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8z" />
+      <circle cx="8" cy="8" r="2" />
     </svg>
   );
 }
@@ -212,10 +234,77 @@ function CandidateFeedback({
   );
 }
 
+interface WatchedButtonProps {
+  candidate: MediaCandidate;
+  watchedSaving?: WatchedAction;
+  onToggleWatched?: (action: WatchedAction, candidate: MediaCandidate) => void;
+}
+
+function WatchedButton({
+  candidate,
+  watchedSaving,
+  onToggleWatched,
+}: WatchedButtonProps) {
+  const isWatched = Boolean(candidate.watched);
+
+  if (watchedSaving) {
+    const label =
+      watchedSaving === 'mark'
+        ? `Marking ${candidate.title} as watched`
+        : `Removing ${candidate.title} from watched history`;
+    return (
+      <button
+        type="button"
+        class="gtm-btn gtm-btn-secondary gtm-btn-watched"
+        aria-label={label}
+        aria-pressed={isWatched}
+        disabled
+      >
+        <span class="gtm-spinner" aria-hidden="true" />
+        <span>{watchedSaving === 'mark' ? 'Marking...' : 'Removing...'}</span>
+      </button>
+    );
+  }
+
+  if (isWatched) {
+    return (
+      <button
+        type="button"
+        class="gtm-btn gtm-btn-watched gtm-btn-watched-active"
+        aria-label={`Watched. Remove ${candidate.title} from MDBList watched history.`}
+        aria-pressed="true"
+        onClick={() => onToggleWatched?.('unmark', candidate)}
+      >
+        <span class="gtm-watched-default">
+          <CheckIcon />
+          <span>Watched</span>
+        </span>
+        <span class="gtm-watched-hover">
+          <span>Remove watched</span>
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      class="gtm-btn gtm-btn-secondary gtm-btn-watched"
+      aria-label={`Mark ${candidate.title} as watched on MDBList`}
+      aria-pressed="false"
+      onClick={() => onToggleWatched?.('mark', candidate)}
+    >
+      <EyeIcon />
+      <span>Mark watched</span>
+    </button>
+  );
+}
+
 export function WatchlistCard({
   state,
   picker,
   onToggleWatchlist,
+  onToggleWatched,
   onSignInClick,
   onDismissError,
   onCheckClick,
@@ -268,9 +357,25 @@ export function WatchlistCard({
         ? 'Adding to MDBList watchlist.'
         : 'Removing from MDBList watchlist.';
   } else if (state.kind === 'ready') {
-    announcement = `${state.candidate.title} is ready to add to your MDBList watchlist.`;
+    if (state.watchedSaving === 'mark') {
+      announcement = `Marking ${state.candidate.title} as watched.`;
+    } else if (state.watchedSaving === 'unmark') {
+      announcement = `Removing ${state.candidate.title} from watched history.`;
+    } else {
+      announcement = `${state.candidate.title} is ready to add to your MDBList watchlist.${
+        state.candidate.watched ? ' Marked as watched.' : ''
+      }`;
+    }
   } else if (state.kind === 'in_watchlist') {
-    announcement = `${state.candidate.title} is in your MDBList watchlist.`;
+    if (state.watchedSaving === 'mark') {
+      announcement = `Marking ${state.candidate.title} as watched.`;
+    } else if (state.watchedSaving === 'unmark') {
+      announcement = `Removing ${state.candidate.title} from watched history.`;
+    } else {
+      announcement = `${state.candidate.title} is in your MDBList watchlist.${
+        state.candidate.watched ? ' Marked as watched.' : ''
+      }`;
+    }
   } else if (state.kind === 'ambiguous') {
     announcement = `${state.candidates.length} matches found on MDBList.`;
   } else if (state.kind === 'needs_search') {
@@ -279,7 +384,10 @@ export function WatchlistCard({
     announcement = 'Not found on MDBList.';
   }
 
-  const isBusy = state.kind === 'loading' || state.kind === 'saving';
+  const isWatchedBusy =
+    (state.kind === 'ready' || state.kind === 'in_watchlist') &&
+    Boolean(state.watchedSaving);
+  const isBusy = state.kind === 'loading' || state.kind === 'saving' || isWatchedBusy;
   const showPicker =
     Boolean(picker?.open) &&
     state.kind !== 'lazy' &&
@@ -350,16 +458,24 @@ export function WatchlistCard({
       {state.kind === 'ready' ? (
         <>
           <CandidateDetails candidate={state.candidate} />
-          <button
-            ref={primaryActionRef}
-            type="button"
-            class="gtm-btn gtm-btn-primary"
-            aria-label={`Add ${state.candidate.title} to MDBList watchlist`}
-            onClick={() => onToggleWatchlist('add', state.candidate)}
-          >
-            <PlusIcon />
-            <span>Add to MDBList watchlist</span>
-          </button>
+          <div class="gtm-action-row">
+            <button
+              ref={primaryActionRef}
+              type="button"
+              class="gtm-btn gtm-btn-primary gtm-btn-watchlist"
+              aria-label={`Add ${state.candidate.title} to MDBList watchlist`}
+              disabled={Boolean(state.watchedSaving)}
+              onClick={() => onToggleWatchlist('add', state.candidate)}
+            >
+              <PlusIcon />
+              <span>Add to MDBList watchlist</span>
+            </button>
+            <WatchedButton
+              candidate={state.candidate}
+              watchedSaving={state.watchedSaving}
+              onToggleWatched={onToggleWatched}
+            />
+          </div>
           <CandidateFeedback
             candidate={state.candidate}
             triggerRef={triggerRef}
@@ -378,21 +494,29 @@ export function WatchlistCard({
       {state.kind === 'in_watchlist' ? (
         <>
           <CandidateDetails candidate={state.candidate} />
-          <button
-            ref={primaryActionRef}
-            type="button"
-            class="gtm-btn gtm-btn-saved"
-            aria-label={`In MDBList watchlist. Remove ${state.candidate.title} from watchlist.`}
-            onClick={() => onToggleWatchlist('remove', state.candidate)}
-          >
-            <span class="gtm-saved-default">
-              <CheckIcon />
-              <span>In MDBList watchlist</span>
-            </span>
-            <span class="gtm-saved-hover">
-              <span>Remove from watchlist</span>
-            </span>
-          </button>
+          <div class="gtm-action-row">
+            <button
+              ref={primaryActionRef}
+              type="button"
+              class="gtm-btn gtm-btn-saved gtm-btn-watchlist"
+              aria-label={`In MDBList watchlist. Remove ${state.candidate.title} from watchlist.`}
+              disabled={Boolean(state.watchedSaving)}
+              onClick={() => onToggleWatchlist('remove', state.candidate)}
+            >
+              <span class="gtm-saved-default">
+                <CheckIcon />
+                <span>In MDBList watchlist</span>
+              </span>
+              <span class="gtm-saved-hover">
+                <span>Remove from watchlist</span>
+              </span>
+            </button>
+            <WatchedButton
+              candidate={state.candidate}
+              watchedSaving={state.watchedSaving}
+              onToggleWatched={onToggleWatched}
+            />
+          </div>
           <CandidateFeedback
             candidate={state.candidate}
             triggerRef={triggerRef}

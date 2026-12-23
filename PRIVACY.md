@@ -29,6 +29,7 @@ The extension stores data only in `browser.storage.local` on your device:
 - OAuth access token, refresh token, and expiry timestamp (`mdblist_auth_tokens`).
 - Basic MDBList profile summary (`mdblist_user_summary`) and latest API quota snapshot (`mdblist_rate_limit`).
 - Lightweight watchlist ID snapshot (`mdblist_watchlist_snapshot_v1`) containing media-type/TMDb ID pairs and the last server `watchlisted_at` timestamp, so watchlist status checks do not require extra per-page API calls.
+- Lightweight watched ID snapshot (`mdblist_watched_snapshot_v1`) containing media-type/TMDb ID pairs and the last server `watched_at` timestamp, so watched status checks do not require extra per-page API calls.
 - 24-hour lookup metadata cache (`mdblist_cache_lookup_v1`, up to 200 entries) to avoid repeat lookups on page reloads and navigation.
 - Extension preferences (`mdblist_settings_v1`), currently the "Check MDBList only when clicked" toggle.
 
@@ -37,7 +38,7 @@ The extension stores data only in `browser.storage.local` on your device:
 When you click Sign out in the extension popup:
 
 - The extension sends a best-effort revocation request to `https://api.mdblist.com/oauth/revoke_token/`.
-- It deletes your stored OAuth tokens, profile summary, quota snapshot, watchlist ID snapshot, and 24-hour lookup cache from `browser.storage.local`.
+- It deletes your stored OAuth tokens, profile summary, quota snapshot, watchlist ID snapshot, watched ID snapshot, and 24-hour lookup cache from `browser.storage.local`.
 - Your local preferences (`mdblist_settings_v1`) remain saved.
 
 Uninstalling the extension removes all remaining data from `browser.storage.local`.
@@ -47,7 +48,7 @@ Uninstalling the extension removes all remaining data from `browser.storage.loca
 The extension requests only the permissions required to work:
 
 - `identity`: Launches the browser OAuth sign-in flow (`launchWebAuthFlow`) for Public PKCE authentication.
-- `storage`: Stores your OAuth tokens, profile/quota summary, watchlist ID snapshot, 24-hour lookup cache, and preferences locally.
+- `storage`: Stores your OAuth tokens, profile/quota summary, watchlist ID snapshot, watched ID snapshot, 24-hour lookup cache, and preferences locally.
 - Explicit regional Google Search match patterns (`https://www.google.<tld>/search*`): Injects the watchlist card on Google Search movie and TV series pages. The extension does not request `<all_urls>`.
 - `https://api.mdblist.com/*` and `https://mdblist.com/*`: Performs OAuth sign-in, token refresh, token revocation, lookup, and watchlist requests directly against MDBList from the background script.
 

@@ -16,13 +16,19 @@ import {
 } from './coordinator';
 import { createMdblistSearch, type MdblistSearchService } from './search';
 import {
+  createLastActivitiesCache,
+  createWatchedSnapshotStore,
   createWatchlistSnapshotStore,
+  type LastActivitiesCache,
+  type WatchedSnapshotStore,
   type WatchlistSnapshotStore,
 } from './snapshot';
 
 let defaultClient: MdblistClient | null = null;
 let defaultSearch: MdblistSearchService | null = null;
+let defaultLastActivitiesCache: LastActivitiesCache | null = null;
 let defaultWatchlistStore: WatchlistSnapshotStore | null = null;
+let defaultWatchedStore: WatchedSnapshotStore | null = null;
 let defaultLookupCache: ExtendedMediaLookupCache | null = null;
 let defaultCoordinator: MediaCoordinator | null = null;
 
@@ -36,15 +42,38 @@ export function getMdblistClient(): MdblistClient {
   return defaultClient;
 }
 
+export function getLastActivitiesCache(): LastActivitiesCache {
+  if (!defaultLastActivitiesCache) {
+    defaultLastActivitiesCache = createLastActivitiesCache({
+      fetchFn: authenticatedFetch,
+      baseUrl: MDBLIST_API_BASE_URL,
+    });
+  }
+  return defaultLastActivitiesCache;
+}
+
 export function getWatchlistSnapshotStore(): WatchlistSnapshotStore {
   if (!defaultWatchlistStore) {
     defaultWatchlistStore = createWatchlistSnapshotStore({
       storage: browser.storage.local,
       fetchFn: authenticatedFetch,
       baseUrl: MDBLIST_API_BASE_URL,
+      fetchLastActivities: (opts) => getLastActivitiesCache().fetch(opts),
     });
   }
   return defaultWatchlistStore;
+}
+
+export function getWatchedSnapshotStore(): WatchedSnapshotStore {
+  if (!defaultWatchedStore) {
+    defaultWatchedStore = createWatchedSnapshotStore({
+      storage: browser.storage.local,
+      fetchFn: authenticatedFetch,
+      baseUrl: MDBLIST_API_BASE_URL,
+      fetchLastActivities: (opts) => getLastActivitiesCache().fetch(opts),
+    });
+  }
+  return defaultWatchedStore;
 }
 
 export function getMediaLookupCache(): ExtendedMediaLookupCache {
@@ -62,6 +91,7 @@ export function getMdblistSearch(): MdblistSearchService {
       fetchFn: authenticatedFetch,
       baseUrl: MDBLIST_API_BASE_URL,
       watchlistStore: getWatchlistSnapshotStore(),
+      watchedStore: getWatchedSnapshotStore(),
     });
   }
   return defaultSearch;
@@ -76,6 +106,7 @@ export function getMediaCoordinator(): MediaCoordinator {
       },
       client: getMdblistClient(),
       watchlistStore: getWatchlistSnapshotStore(),
+      watchedStore: getWatchedSnapshotStore(),
       cache: getMediaLookupCache(),
       fallbackSearch: (input) => getMdblistSearch().fallbackSearch(input),
     });
@@ -140,13 +171,26 @@ export {
   normalizeSearchResponse,
 } from './normalize';
 export {
+  createLastActivitiesCache,
+  createWatchedSnapshotStore,
   createWatchlistSnapshotStore,
+  LAST_ACTIVITIES_CACHE_TTL_MS,
   MAX_WATCHLIST_PAGES,
+  toWatchedKey,
   toWatchlistKey,
+  WATCHED_SNAPSHOT_STORAGE_KEY,
   WATCHLIST_PAGE_LIMIT,
   WATCHLIST_SNAPSHOT_STORAGE_KEY,
   WATCHLIST_STALE_AFTER_MS,
+  type CreateLastActivitiesCacheOptions,
+  type CreateWatchedSnapshotStoreOptions,
   type CreateWatchlistSnapshotStoreOptions,
+  type LastActivitiesCache,
+  type LastActivitiesData,
+  type LastActivitiesFetcher,
+  type WatchedSnapshotData,
+  type WatchedSnapshotStore,
+  type WatchedSyncResult,
   type WatchlistSnapshotData,
   type WatchlistSnapshotStore,
   type WatchlistSyncResult,
@@ -154,6 +198,7 @@ export {
 export {
   CACHE_STORAGE_PREFIX,
   MdblistApiError,
+  WATCHED_STORAGE_PREFIX,
   WATCHLIST_STORAGE_PREFIX,
   type FallbackSearchHandler,
   type FetchFn,
@@ -161,5 +206,6 @@ export {
   type MediaLookupCache,
   type NormalizedItemResult,
   type NormalizedLookupOutcome,
+  type WatchedMembershipStore,
   type WatchlistMembershipStore,
 } from './types';

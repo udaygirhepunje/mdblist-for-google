@@ -92,13 +92,13 @@ export function buildCacheKey(parts: string[]): string {
   return parts.map((part) => part.trim().toLowerCase()).join(':');
 }
 
-function stripCandidateWatchlist(candidate: MediaCandidate): MediaCandidate {
-  const { inWatchlist: _inWatchlist, ...rest } = candidate;
+function stripCandidateMutableFlags(candidate: MediaCandidate): MediaCandidate {
+  const { inWatchlist: _inWatchlist, watched: _watched, ...rest } = candidate;
   return rest;
 }
 
 /**
- * Strips mutable `inWatchlist` flags and excludes transient/non-cacheable
+ * Strips mutable `inWatchlist` and `watched` flags and excludes transient/non-cacheable
  * lookup results (`error`, `needs_search`, `unauthenticated`).
  */
 export function toCacheableLookupResult(
@@ -108,14 +108,14 @@ export function toCacheableLookupResult(
     case 'resolved':
       return {
         status: 'resolved',
-        candidate: stripCandidateWatchlist(result.candidate),
+        candidate: stripCandidateMutableFlags(result.candidate),
         inWatchlist: false,
         source: result.source,
       };
     case 'ambiguous':
       return {
         ...result,
-        candidates: result.candidates.map(stripCandidateWatchlist),
+        candidates: result.candidates.map(stripCandidateMutableFlags),
       };
     case 'not_found':
     case 'unsupported_episode':

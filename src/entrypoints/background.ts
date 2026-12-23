@@ -1,7 +1,9 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { getAuthService, toAuthErrorPayload } from '../auth';
 import {
+  getLastActivitiesCache,
   getMediaCoordinator,
+  getWatchedSnapshotStore,
   getWatchlistSnapshotStore,
   searchMedia,
 } from '../mdblist';
@@ -42,7 +44,13 @@ async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
 
 export default defineBackground(() => {
   const auth = getAuthService();
-  auth.onSignOut(() => getWatchlistSnapshotStore().clear());
+  auth.onSignOut(async () => {
+    getLastActivitiesCache().clear();
+    await Promise.all([
+      getWatchlistSnapshotStore().clear(),
+      getWatchedSnapshotStore().clear(),
+    ]);
+  });
   const coordinator = getMediaCoordinator();
 
   browser.runtime.onMessage.addListener((message: unknown) => {
@@ -135,6 +143,10 @@ export default defineBackground(() => {
 
       case 'WATCHLIST_TOGGLE': {
         return coordinator.toggleWatchlist(message.payload);
+      }
+
+      case 'WATCHED_TOGGLE': {
+        return coordinator.toggleWatched(message.payload);
       }
     }
   });

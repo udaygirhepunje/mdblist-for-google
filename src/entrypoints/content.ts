@@ -26,6 +26,8 @@ import {
 import type {
   MediaCandidate,
   MediaLookupResult,
+  WatchedAction,
+  WatchedToggleResult,
   WatchlistAction,
   WatchlistToggleResult,
 } from '../shared/types';
@@ -162,6 +164,7 @@ export default defineContentScript({
           state: activeState,
           picker: pickerState,
           onToggleWatchlist: handleToggleWatchlist,
+          onToggleWatched: handleToggleWatched,
           onSignInClick: handleSignInClick,
           onDismissError: handleDismissError,
           onCheckClick: handleCheckClick,
@@ -386,9 +389,17 @@ export default defineContentScript({
 
     const handleDismissError = (): void => {
       if (activeState.kind === 'ready') {
-        renderState({ kind: 'ready', candidate: activeState.candidate });
+        renderState({
+          kind: 'ready',
+          candidate: activeState.candidate,
+          ...(activeState.watchedSaving ? { watchedSaving: activeState.watchedSaving } : {}),
+        });
       } else if (activeState.kind === 'in_watchlist') {
-        renderState({ kind: 'in_watchlist', candidate: activeState.candidate });
+        renderState({
+          kind: 'in_watchlist',
+          candidate: activeState.candidate,
+          ...(activeState.watchedSaving ? { watchedSaving: activeState.watchedSaving } : {}),
+        });
       }
     };
 
@@ -481,6 +492,63 @@ export default defineContentScript({
             inlineError: {
               kind: 'network',
               message: 'Could not update your watchlist. Try again.',
+            },
+          });
+        });
+    };
+
+    const handleToggleWatched = (
+      action: WatchedAction,
+      candidate: MediaCandidate,
+    ): void => {
+      const seq = requestSeq;
+      const identity = activeIdentity;
+      if (!identity || !isCurrentRequest(seq, identity)) {
+        return;
+      }
+      if (activeState.kind !== 'ready' && activeState.kind !== 'in_watchlist') {
+        return;
+      }
+
+      searchSeq += 1;
+      pickerState = createClosedPickerState();
+      const currentKind = activeState.kind;
+      renderState({ kind: currentKind, candidate, watchedSaving: action });
+
+      void (browser.runtime.sendMessage({
+        type: 'WATCHED_TOGGLE',
+        payload: { action, candidate },
+      }) as Promise<WatchedToggleResult>)
+        .then((result) => {
+          if (!isCurrentRequest(seq, identity)) {
+            return;
+          }
+          if (!result || !result.ok) {
+            renderState({
+              kind: currentKind,
+              candidate,
+              inlineError: result?.error ?? {
+                kind: 'network',
+                message: 'Could not update your watched history. Try again.',
+              },
+            });
+            return;
+          }
+          renderState({
+            kind: currentKind,
+            candidate: result.candidate,
+          });
+        })
+        .catch(() => {
+          if (!isCurrentRequest(seq, identity)) {
+            return;
+          }
+          renderState({
+            kind: currentKind,
+            candidate,
+            inlineError: {
+              kind: 'network',
+              message: 'Could not update your watched history. Try again.',
             },
           });
         });

@@ -5,6 +5,8 @@ import type {
   DeviceCodeState,
   MediaLookupInput,
   MediaLookupResult,
+  WatchedToggleInput,
+  WatchedToggleResult,
   WatchlistToggleInput,
   WatchlistToggleResult,
 } from './types';
@@ -28,7 +30,8 @@ export type ExtensionMessage =
   | { type: 'SETTINGS_UPDATE'; payload: Partial<ExtensionSettings> }
   | { type: 'MEDIA_LOOKUP'; payload: MediaLookupInput }
   | { type: 'MEDIA_SEARCH'; payload: MediaSearchInput }
-  | { type: 'WATCHLIST_TOGGLE'; payload: WatchlistToggleInput };
+  | { type: 'WATCHLIST_TOGGLE'; payload: WatchlistToggleInput }
+  | { type: 'WATCHED_TOGGLE'; payload: WatchedToggleInput };
 
 export interface PingResponse {
   ok: true;
@@ -86,7 +89,9 @@ export type ExtensionResponse<M extends ExtensionMessage> = M extends { type: 'P
                           ? MediaLookupResult
                           : M extends { type: 'WATCHLIST_TOGGLE' }
                             ? WatchlistToggleResult
-                            : never;
+                            : M extends { type: 'WATCHED_TOGGLE' }
+                              ? WatchedToggleResult
+                              : never;
 
 const VALID_MESSAGE_TYPES = new Set<string>([
   'PING',
@@ -103,6 +108,7 @@ const VALID_MESSAGE_TYPES = new Set<string>([
   'MEDIA_LOOKUP',
   'MEDIA_SEARCH',
   'WATCHLIST_TOGGLE',
+  'WATCHED_TOGGLE',
 ]);
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -157,6 +163,15 @@ export function isExtensionMessage(value: unknown): value is ExtensionMessage {
     return (
       isPlainRecord(value.payload) &&
       (value.payload.action === 'add' || value.payload.action === 'remove') &&
+      isPlainRecord(value.payload.candidate) &&
+      (value.payload.candidate.mediaType === 'movie' ||
+        value.payload.candidate.mediaType === 'show')
+    );
+  }
+  if (value.type === 'WATCHED_TOGGLE') {
+    return (
+      isPlainRecord(value.payload) &&
+      (value.payload.action === 'mark' || value.payload.action === 'unmark') &&
       isPlainRecord(value.payload.candidate) &&
       (value.payload.candidate.mediaType === 'movie' ||
         value.payload.candidate.mediaType === 'show')

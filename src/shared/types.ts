@@ -12,6 +12,7 @@ export interface MediaCandidate {
   posterUrl?: string;
   score?: number;
   inWatchlist?: boolean;
+  watched?: boolean;
 }
 
 export interface RateLimitSnapshot {
@@ -147,6 +148,25 @@ export type WatchlistToggleResult =
       ok: true;
       action: WatchlistAction;
       inWatchlist: boolean;
+      candidate: MediaCandidate;
+    }
+  | {
+      ok: false;
+      error: MdblistErrorPayload;
+    };
+
+export type WatchedAction = 'mark' | 'unmark';
+
+export interface WatchedToggleInput {
+  action: WatchedAction;
+  candidate: MediaCandidate;
+}
+
+export type WatchedToggleResult =
+  | {
+      ok: true;
+      action: WatchedAction;
+      watched: boolean;
       candidate: MediaCandidate;
     }
   | {

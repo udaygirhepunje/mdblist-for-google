@@ -4,9 +4,13 @@ import { toMdblistErrorPayload } from './errors';
 import { normalizeTitleForMatch } from './search';
 import type {
   FallbackSearchHandler,
+  MediaCandidate,
   MediaLookupCache,
   MediaLookupInput,
   MediaLookupResult,
+  WatchedMembershipStore,
+  WatchedToggleInput,
+  WatchedToggleResult,
   WatchlistMembershipStore,
   WatchlistToggleInput,
   WatchlistToggleResult,
@@ -16,6 +20,7 @@ export interface MediaCoordinatorOptions {
   isSignedIn: () => Promise<boolean>;
   client: MdblistClient;
   watchlistStore?: WatchlistMembershipStore;
+  watchedStore?: WatchedMembershipStore;
   cache?: MediaLookupCache;
   fallbackSearch?: FallbackSearchHandler;
 }
@@ -23,6 +28,7 @@ export interface MediaCoordinatorOptions {
 export interface MediaCoordinator {
   lookupMedia(input: MediaLookupInput): Promise<MediaLookupResult>;
   toggleWatchlist(input: WatchlistToggleInput): Promise<WatchlistToggleResult>;
+  toggleWatched(input: WatchedToggleInput): Promise<WatchedToggleResult>;
 }
 
 function buildImdbCacheKey(input: MediaLookupInput, imdbId: string): string {
@@ -41,32 +47,40 @@ function buildSearchCacheKey(input: MediaLookupInput): string {
 export function createMediaCoordinator(
   options: MediaCoordinatorOptions,
 ): MediaCoordinator {
-  const { isSignedIn, client, watchlistStore, cache, fallbackSearch } = options;
+  const { isSignedIn, client, watchlistStore, watchedStore, cache, fallbackSearch } = options;
   const inFlightLookups = new Map<string, Promise<MediaLookupResult>>();
 
-  async function applyWatchlistMembership(
+  async function hydrateCandidate(
+    candidate: MediaCandidate,
+  ): Promise<MediaCandidate> {
+    const [inWatchlist, watched] = await Promise.all([
+      watchlistStore ? watchlistStore.hasItem(candidate) : Promise.resolve(undefined),
+      watchedStore ? watchedStore.hasItem(candidate) : Promise.resolve(undefined),
+    ]);
+    return {
+      ...candidate,
+      ...(inWatchlist !== undefined ? { inWatchlist } : {}),
+      ...(watched !== undefined ? { watched } : {}),
+    };
+  }
+
+  async function applyMembership(
     result: MediaLookupResult,
   ): Promise<MediaLookupResult> {
-    if (!watchlistStore) {
+    if (!watchlistStore && !watchedStore) {
       return result;
     }
     if (result.status === 'resolved') {
-      const inWatchlist = await watchlistStore.hasItem(result.candidate);
+      const candidate = await hydrateCandidate(result.candidate);
       return {
         ...result,
-        inWatchlist,
-        candidate: {
-          ...result.candidate,
-          inWatchlist,
-        },
+        inWatchlist: watchlistStore ? Boolean(candidate.inWatchlist) : result.inWatchlist,
+        candidate,
       };
     }
     if (result.status === 'ambiguous') {
       const candidates = await Promise.all(
-        result.candidates.map(async (candidate) => ({
-          ...candidate,
-          inWatchlist: await watchlistStore.hasItem(candidate),
-        })),
+        result.candidates.map((candidate) => hydrateCandidate(candidate)),
       );
       return {
         ...result,
@@ -120,7 +134,7 @@ export function createMediaCoordinator(
     if (cache) {
       const cached = await cache.get(cacheKey);
       if (cached) {
-        return applyWatchlistMembership(cached);
+        return applyMembership(cached);
       }
     }
 
@@ -143,12 +157,12 @@ export function createMediaCoordinator(
             query: input.title,
             ...(input.year !== undefined ? { year: input.year } : {}),
           };
-      const hydrated = await applyWatchlistMembership(fallbackResult);
+      const hydrated = await applyMembership(fallbackResult);
       await writeCacheIfCacheable(cacheKey, hydrated);
       return hydrated;
     }
 
-    const result = await applyWatchlistMembership({
+    const result = await applyMembership({
       status: 'resolved',
       candidate: outcome.candidate,
       inWatchlist: false,
@@ -166,12 +180,12 @@ export function createMediaCoordinator(
     if (cache) {
       const cached = await cache.get(cacheKey);
       if (cached) {
-        return applyWatchlistMembership(cached);
+        return applyMembership(cached);
       }
     }
 
     const fallbackResult = await fallbackSearch!(input);
-    const hydrated = await applyWatchlistMembership(fallbackResult);
+    const hydrated = await applyMembership(fallbackResult);
     await writeCacheIfCacheable(cacheKey, hydrated);
     return hydrated;
   }
@@ -240,8 +254,46 @@ export function createMediaCoordinator(
     }
   }
 
+  async function toggleWatched(
+    input: WatchedToggleInput,
+  ): Promise<WatchedToggleResult> {
+    const signedIn = await isSignedIn();
+    if (!signedIn) {
+      return {
+        ok: false,
+        error: {
+          kind: 'unauthorized',
+          message: 'Sign in to MDBList to update your watched history.',
+        },
+      };
+    }
+
+    try {
+      await client.updateWatched(input.action, input.candidate);
+      const watched = input.action === 'mark';
+      if (watchedStore?.setItem) {
+        await watchedStore.setItem(input.candidate, watched);
+      }
+      return {
+        ok: true,
+        action: input.action,
+        watched,
+        candidate: {
+          ...input.candidate,
+          watched,
+        },
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        error: toMdblistErrorPayload(error),
+      };
+    }
+  }
+
   return {
     lookupMedia,
     toggleWatchlist,
+    toggleWatched,
   };
 }

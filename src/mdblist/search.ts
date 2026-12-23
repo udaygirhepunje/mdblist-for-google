@@ -2,7 +2,11 @@ import type { MediaCandidate, MediaLookupInput, MediaLookupResult } from '../sha
 import { DEFAULT_MDBLIST_API_BASE_URL } from './client';
 import { parseMdblistHttpError, toMdblistErrorPayload } from './errors';
 import { normalizeSearchResponse } from './normalize';
-import type { FetchFn, WatchlistMembershipStore } from './types';
+import type {
+  FetchFn,
+  WatchedMembershipStore,
+  WatchlistMembershipStore,
+} from './types';
 
 export const DEFAULT_SEARCH_LIMIT = 10;
 
@@ -10,6 +14,7 @@ export interface CreateMdblistSearchOptions {
   fetchFn: FetchFn;
   baseUrl?: string;
   watchlistStore?: WatchlistMembershipStore;
+  watchedStore?: WatchedMembershipStore;
   limit?: number;
 }
 
@@ -83,19 +88,26 @@ export function createMdblistSearch(
     options.baseUrl ?? DEFAULT_MDBLIST_API_BASE_URL,
   );
   const defaultLimit = options.limit ?? DEFAULT_SEARCH_LIMIT;
-  const { fetchFn, watchlistStore } = options;
+  const { fetchFn, watchlistStore, watchedStore } = options;
 
-  async function hydrateWatchlistStatus(
+  async function hydrateMembershipStatus(
     candidates: MediaCandidate[],
   ): Promise<MediaCandidate[]> {
-    if (!watchlistStore || candidates.length === 0) {
+    if ((!watchlistStore && !watchedStore) || candidates.length === 0) {
       return candidates;
     }
     return Promise.all(
-      candidates.map(async (candidate) => ({
-        ...candidate,
-        inWatchlist: await watchlistStore.hasItem(candidate),
-      })),
+      candidates.map(async (candidate) => {
+        const [inWatchlist, watched] = await Promise.all([
+          watchlistStore ? watchlistStore.hasItem(candidate) : Promise.resolve(undefined),
+          watchedStore ? watchedStore.hasItem(candidate) : Promise.resolve(undefined),
+        ]);
+        return {
+          ...candidate,
+          ...(inWatchlist !== undefined ? { inWatchlist } : {}),
+          ...(watched !== undefined ? { watched } : {}),
+        };
+      }),
     );
   }
 
@@ -141,7 +153,7 @@ export function createMdblistSearch(
       }
     }
 
-    return hydrateWatchlistStatus(candidates);
+    return hydrateMembershipStatus(candidates);
   }
 
   async function fallbackSearch(

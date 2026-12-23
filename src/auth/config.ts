@@ -31,6 +31,7 @@ export const STORAGE_KEYS = {
 
 export const CLEAR_ON_SIGN_OUT_PREFIXES = [
   'mdblist_watchlist_',
+  'mdblist_watched_',
   'mdblist_cache_',
 ] as const;
 

@@ -2,6 +2,7 @@ import type {
   MediaCandidate,
   MediaType,
   MediaTypeHint,
+  WatchedAction,
   WatchlistAction,
 } from '../shared/types';
 import { parseMdblistHttpError } from './errors';
@@ -28,6 +29,11 @@ export interface MdblistClient {
     action: WatchlistAction,
     candidate: MediaCandidate,
   ): Promise<void>;
+  updateWatched(
+    action: WatchedAction,
+    candidate: MediaCandidate,
+    watchedAt?: string,
+  ): Promise<void>;
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -42,7 +48,10 @@ function normalizeImdbIdInput(raw: string): string {
   return trimmed;
 }
 
-function buildWatchlistPayload(candidate: MediaCandidate): Record<string, unknown> {
+function buildCandidateIds(
+  candidate: MediaCandidate,
+  targetLabel: string,
+): { imdb?: string; tmdb?: number } {
   const ids: { imdb?: string; tmdb?: number } = {};
   if (candidate.imdbId) {
     ids.imdb = candidate.imdbId;
@@ -53,13 +62,31 @@ function buildWatchlistPayload(candidate: MediaCandidate): Record<string, unknow
   if (!ids.imdb && ids.tmdb === undefined) {
     throw new MdblistApiError(
       'http',
-      'This title is missing IMDb and TMDb IDs required to update your watchlist.',
+      `This title is missing IMDb and TMDb IDs required to update your ${targetLabel}.`,
     );
   }
+  return ids;
+}
+
+function buildWatchlistPayload(candidate: MediaCandidate): Record<string, unknown> {
+  const ids = buildCandidateIds(candidate, 'watchlist');
 
   return candidate.mediaType === 'movie'
     ? { movies: [{ ids }] }
     : { shows: [{ ids }] };
+}
+
+function buildWatchedPayload(
+  action: WatchedAction,
+  candidate: MediaCandidate,
+  watchedAt: string,
+): Record<string, unknown> {
+  const ids = buildCandidateIds(candidate, 'watched history');
+  const item = action === 'mark' ? { ids, watched_at: watchedAt } : { ids };
+
+  return candidate.mediaType === 'movie'
+    ? { movies: [item] }
+    : { shows: [item] };
 }
 
 /**
@@ -190,8 +217,32 @@ export function createMdblistClient(
     }
   }
 
+  async function updateWatched(
+    action: WatchedAction,
+    candidate: MediaCandidate,
+    watchedAt: string = new Date().toISOString(),
+  ): Promise<void> {
+    const endpoint =
+      action === 'mark' ? '/sync/watched' : '/sync/watched/remove';
+    const payload = buildWatchedPayload(action, candidate, watchedAt);
+
+    const response = await fetchFn(`${baseUrl}${endpoint}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      throw await parseMdblistHttpError(response);
+    }
+  }
+
   return {
     lookupByImdbId,
     updateWatchlist,
+    updateWatched,
   };
 }

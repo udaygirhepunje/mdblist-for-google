@@ -5,6 +5,9 @@ import type {
   MediaLookupInput,
   MediaLookupResult,
   RateLimitScope,
+  WatchedAction,
+  WatchedToggleInput,
+  WatchedToggleResult,
   WatchlistAction,
   WatchlistToggleInput,
   WatchlistToggleResult,
@@ -17,12 +20,16 @@ export type {
   MediaLookupInput,
   MediaLookupResult,
   RateLimitScope,
+  WatchedAction,
+  WatchedToggleInput,
+  WatchedToggleResult,
   WatchlistAction,
   WatchlistToggleInput,
   WatchlistToggleResult,
 };
 
 export const WATCHLIST_STORAGE_PREFIX = 'mdblist_watchlist_';
+export const WATCHED_STORAGE_PREFIX = 'mdblist_watched_';
 export const CACHE_STORAGE_PREFIX = 'mdblist_cache_';
 
 export type FetchFn = (
@@ -73,6 +80,14 @@ export type NormalizedLookupOutcome =
 export interface WatchlistMembershipStore {
   hasItem(candidate: MediaCandidate): Promise<boolean>;
   setItem?(candidate: MediaCandidate, inWatchlist: boolean): Promise<void>;
+}
+
+/**
+ * Optional hook for Ticket 09 (local watched ID snapshot).
+ */
+export interface WatchedMembershipStore {
+  hasItem(candidate: MediaCandidate): Promise<boolean>;
+  setItem?(candidate: MediaCandidate, watched: boolean): Promise<void>;
 }
 
 /**

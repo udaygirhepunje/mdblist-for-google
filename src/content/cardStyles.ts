@@ -114,36 +114,59 @@ export const WATCHLIST_CARD_STYLES = `
   background: var(--gtm-surface-hover);
 }
 
-.gtm-btn-saved {
+.gtm-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gtm-action-row > .gtm-btn-watchlist {
+  flex: 1 1 180px;
+}
+
+.gtm-action-row > .gtm-btn-watched {
+  flex: 1 1 120px;
+}
+
+.gtm-btn-saved,
+.gtm-btn-watched-active {
   background: transparent;
   border-color: var(--gtm-success);
   color: var(--gtm-success);
 }
 
-.gtm-btn-saved .gtm-saved-hover {
+.gtm-btn-saved .gtm-saved-hover,
+.gtm-btn-watched-active .gtm-watched-hover {
   display: none;
 }
 
 .gtm-btn-saved:hover:not(:disabled),
-.gtm-btn-saved:focus-visible {
+.gtm-btn-saved:focus-visible,
+.gtm-btn-watched-active:hover:not(:disabled),
+.gtm-btn-watched-active:focus-visible {
   border-color: var(--gtm-danger);
   color: var(--gtm-danger);
   background: var(--gtm-surface-hover);
 }
 
 .gtm-btn-saved:hover:not(:disabled) .gtm-saved-default,
-.gtm-btn-saved:focus-visible .gtm-saved-default {
+.gtm-btn-saved:focus-visible .gtm-saved-default,
+.gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-default,
+.gtm-btn-watched-active:focus-visible .gtm-watched-default {
   display: none;
 }
 
 .gtm-btn-saved:hover:not(:disabled) .gtm-saved-hover,
-.gtm-btn-saved:focus-visible .gtm-saved-hover {
+.gtm-btn-saved:focus-visible .gtm-saved-hover,
+.gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-hover,
+.gtm-btn-watched-active:focus-visible .gtm-watched-hover {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.gtm-saved-default {
+.gtm-saved-default,
+.gtm-watched-default {
   display: inline-flex;
   align-items: center;
   gap: 7px;
