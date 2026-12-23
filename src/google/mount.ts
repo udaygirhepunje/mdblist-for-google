@@ -14,6 +14,9 @@ export interface ThemeVars {
   '--gtm-accent': string;
   '--gtm-accent-hover': string;
   '--gtm-accent-text': string;
+  '--gtm-tonal-bg': string;
+  '--gtm-tonal-hover': string;
+  '--gtm-tonal-text': string;
   '--gtm-focus': string;
   '--gtm-danger': string;
   '--gtm-success': string;
@@ -29,6 +32,9 @@ export const LIGHT_THEME_VARS: ThemeVars = {
   '--gtm-accent': '#1765cc',
   '--gtm-accent-hover': '#1558b0',
   '--gtm-accent-text': '#ffffff',
+  '--gtm-tonal-bg': '#d3e3fd',
+  '--gtm-tonal-hover': '#c2d7fa',
+  '--gtm-tonal-text': '#041e49',
   '--gtm-focus': '#1765cc',
   '--gtm-danger': '#b3261e',
   '--gtm-success': '#137333',
@@ -44,6 +50,9 @@ export const DARK_THEME_VARS: ThemeVars = {
   '--gtm-accent': '#8ab4f8',
   '--gtm-accent-hover': '#aecbfa',
   '--gtm-accent-text': '#17181b',
+  '--gtm-tonal-bg': '#394d6d',
+  '--gtm-tonal-hover': '#42597d',
+  '--gtm-tonal-text': '#d2e3fc',
   '--gtm-focus': '#aecbfa',
   '--gtm-danger': '#f6aea9',
   '--gtm-success': '#81c995',
@@ -248,7 +257,7 @@ function renderDefaultPlaceholder(container: HTMLElement): void {
 
   const label = container.ownerDocument.createElement('p');
   label.className = 'gtm-placeholder-label';
-  label.textContent = 'MDBList watchlist';
+  label.textContent = 'MDBList';
 
   card.appendChild(label);
   container.replaceChildren(card);

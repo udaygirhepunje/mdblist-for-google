@@ -266,7 +266,7 @@ describe('lazy lookup content script behavior', () => {
       ([msg]) => (msg as { type: string }).type === 'MEDIA_LOOKUP',
     );
     expect(lookupCallsAfter).toHaveLength(1);
-    expect(host!.shadowRoot!.textContent).toContain('Add to MDBList watchlist');
+    expect(host!.shadowRoot!.textContent).toContain('Add to watchlist');
   });
 
   it('runs MEDIA_LOOKUP automatically when lazyLookup is false', async () => {
@@ -447,7 +447,7 @@ describe('accessibility attributes, keyboard flow, and focus management', () => 
       }),
     );
 
-    const primaryBtn = host.querySelector<HTMLButtonElement>('.gtm-btn-primary')!;
+    const primaryBtn = host.querySelector<HTMLButtonElement>('.gtm-btn-watchlist')!;
     const alert = host.querySelector<HTMLElement>('[role="alert"]')!;
     const dismissBtn = alert.querySelector<HTMLButtonElement>('button')!;
     dismissBtn.focus();
@@ -610,6 +610,8 @@ describe('theme contrast and narrow-viewport inline mounting', () => {
       expect(contrastRatio(palette['--gtm-muted'], palette['--gtm-surface-hover'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette['--gtm-accent-text'], palette['--gtm-accent'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette['--gtm-accent-text'], palette['--gtm-accent-hover'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(palette['--gtm-tonal-text'], palette['--gtm-tonal-bg'])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(palette['--gtm-tonal-text'], palette['--gtm-tonal-hover'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette['--gtm-danger'], palette['--gtm-bg'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette['--gtm-success'], palette['--gtm-bg'])).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(palette['--gtm-accent'], palette['--gtm-bg'])).toBeGreaterThanOrEqual(4.5);

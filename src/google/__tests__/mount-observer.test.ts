@@ -47,7 +47,7 @@ describe('mountCard and Shadow DOM host management', () => {
 
     const ratingsCard = document.querySelector('.ratings-card');
     expect(first.host.nextElementSibling).toBe(ratingsCard);
-    expect(first.shadowRoot.textContent).toContain('MDBList watchlist');
+    expect(first.shadowRoot.textContent).toContain('MDBList');
   });
 
   it('removes any stray duplicate hosts and preserves the single owned host', () => {

@@ -678,7 +678,7 @@ describe('WATCHED_TOGGLE message validation and WatchlistCard UI', () => {
     );
     expect(watchedBtn.querySelector('.gtm-watched-default')?.textContent).toContain('Watched');
     expect(watchedBtn.querySelector('.gtm-watched-hover')?.textContent).toContain(
-      'Remove watched',
+      'Remove',
     );
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Marked as watched.');
 

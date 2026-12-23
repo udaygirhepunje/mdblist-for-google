@@ -146,7 +146,7 @@ function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
   return (
     <>
       <div class="gtm-header">
-        <p class="gtm-brand">MDBList watchlist</p>
+        <p class="gtm-brand">MDBList</p>
         <span class="gtm-badge">{formatTypeBadge(candidate)}</span>
       </div>
       <p class="gtm-media-title">{formatCandidateTitle(candidate)}</p>
@@ -280,7 +280,7 @@ function WatchedButton({
           <span>Watched</span>
         </span>
         <span class="gtm-watched-hover">
-          <span>Remove watched</span>
+          <span>Remove</span>
         </span>
       </button>
     );
@@ -410,7 +410,7 @@ export function WatchlistCard({
       {state.kind === 'lazy' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <p class="gtm-meta">Automatic lookup is turned off.</p>
           <button
@@ -427,7 +427,7 @@ export function WatchlistCard({
       {state.kind === 'loading' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <div class="gtm-status-row">
             <span class="gtm-spinner" aria-hidden="true" />
@@ -439,7 +439,7 @@ export function WatchlistCard({
       {state.kind === 'unauthenticated' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <p class="gtm-meta">
             Sign in to save movies and shows to your watchlist.
@@ -462,13 +462,13 @@ export function WatchlistCard({
             <button
               ref={primaryActionRef}
               type="button"
-              class="gtm-btn gtm-btn-primary gtm-btn-watchlist"
+              class="gtm-btn gtm-btn-secondary gtm-btn-watchlist"
               aria-label={`Add ${state.candidate.title} to MDBList watchlist`}
               disabled={Boolean(state.watchedSaving)}
               onClick={() => onToggleWatchlist('add', state.candidate)}
             >
               <PlusIcon />
-              <span>Add to MDBList watchlist</span>
+              <span>Add to watchlist</span>
             </button>
             <WatchedButton
               candidate={state.candidate}
@@ -499,16 +499,16 @@ export function WatchlistCard({
               ref={primaryActionRef}
               type="button"
               class="gtm-btn gtm-btn-saved gtm-btn-watchlist"
-              aria-label={`In MDBList watchlist. Remove ${state.candidate.title} from watchlist.`}
+              aria-label={`In watchlist. Remove ${state.candidate.title} from MDBList watchlist.`}
               disabled={Boolean(state.watchedSaving)}
               onClick={() => onToggleWatchlist('remove', state.candidate)}
             >
               <span class="gtm-saved-default">
                 <CheckIcon />
-                <span>In MDBList watchlist</span>
+                <span>In watchlist</span>
               </span>
               <span class="gtm-saved-hover">
-                <span>Remove from watchlist</span>
+                <span>Remove</span>
               </span>
             </button>
             <WatchedButton
@@ -545,7 +545,7 @@ export function WatchlistCard({
       {state.kind === 'ambiguous' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <p class="gtm-meta">Multiple matches found on MDBList.</p>
           <button
@@ -566,7 +566,7 @@ export function WatchlistCard({
       {state.kind === 'needs_search' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <p class="gtm-meta">No IMDb ID found on this page.</p>
           {onOpenPicker ? (
@@ -589,7 +589,7 @@ export function WatchlistCard({
       {state.kind === 'not_found' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <p class="gtm-meta">Not found on MDBList.</p>
           {onOpenPicker ? (
@@ -612,7 +612,7 @@ export function WatchlistCard({
       {state.kind === 'error' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList watchlist</p>
+            <p class="gtm-brand">MDBList</p>
           </div>
           <div class="gtm-alert" role="alert">
             <span>{state.error.message}</span>

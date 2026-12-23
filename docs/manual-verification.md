@@ -6,50 +6,50 @@ Checks marked **(Live)** require a real browser, live Google Search, and a built
 
 ## Build and install
 
-- [ ] Run `npx wxt prepare && npm test && npm run typecheck && npm run build && npm run build:firefox && npm run package`.
-- [ ] Chrome unpacked load: open `chrome://extensions`, enable Developer mode, load `.output/chrome-mv3`, and confirm the icon and popup load with zero manifest errors.
-- [ ] Firefox temporary load: open `about:debugging#/runtime/this-firefox`, load `.output/firefox-mv3/manifest.json`, and confirm the icon and popup load with zero manifest warnings or errors.
-- [ ] Package inspection: confirm `.output/` contains Chrome and Firefox zip archives with icons and manifests intact and no `.env`, `node_modules/`, or `.scratch/` files inside.
+- [x] Run `npx wxt prepare && npm test && npm run typecheck && npm run build && npm run build:firefox && npm run package`.
+- [x] Chrome unpacked load: open `chrome://extensions`, enable Developer mode, load `.output/chrome-mv3`, and confirm the icon and popup load with zero manifest errors.
+- [X] Firefox temporary load: open `about:debugging#/runtime/this-firefox`, load `.output/firefox-mv3/manifest.json`, and confirm the icon and popup load with zero manifest warnings or errors.
+- [X] Package inspection: confirm `.output/` contains Chrome and Firefox zip archives with icons and manifests intact and no `.env`, `node_modules/`, or `.scratch/` files inside.
 
 ## Authentication and account popup (Live)
 
-- [ ] Signed-out popup explains that the extension connects directly to MDBList and requests watchlist and profile access.
-- [ ] Click **Sign in with MDBList** (Public PKCE) and confirm sign-in completes, or confirm why if MDBList rejects the extension redirect URI.
-- [ ] Click **Use device code** (fallback), open the verification URL, approve the displayed code, and confirm polling transitions to signed in.
-- [ ] Signed-in popup shows account username, plan (if returned), daily quota (`remaining / limit`), and reset time.
+- [X] Signed-out popup explains that the extension connects directly to MDBList and requests watchlist and profile access.
+- [x] Click **Sign in with MDBList** (Public PKCE) and confirm sign-in completes, or confirm why if MDBList rejects the extension redirect URI.
+- [x] Optional (when built with `VITE_MDBLIST_DEVICE_CLIENT_ID`): click **Use device code**, open the verification URL, approve the displayed code, and confirm polling transitions to signed in. Confirm the button stays hidden when `VITE_MDBLIST_DEVICE_CLIENT_ID` is unset.
+- [x] Signed-in popup shows account username, plan (if returned), daily quota (`remaining / limit`), and reset time.
 - [ ] Click **Refresh quota** and confirm quota updates cleanly.
-- [ ] Click **Sign out** and confirm the popup returns to signed-out state, tokens and cached watchlist data are cleared, and Google Search cards show **Sign in to MDBList**.
+- [x] Click **Sign out** and confirm the popup returns to signed-out state, tokens and cached watchlist data are cleared, and Google Search cards show **Sign in to MDBList**.
 
 ## Google Search detection and exclusions (Live)
 
-- [ ] Movie with IMDb ID (for example, a well-known film): card appears above the Ratings card and resolves accurately with 1 lookup call.
+- [x] Movie with IMDb ID (for example, a well-known film): card appears above the Ratings card and resolves accurately with 1 lookup call.
 - [ ] Movie without an IMDb link in the header or Ratings card: falls back to title/year search and resolves or opens disambiguation.
-- [ ] TV series or miniseries: card appears above the Ratings card with `TV show` badge when resolved.
-- [ ] Anime series: card appears and resolves to the series rather than an individual episode.
-- [ ] Individual TV episode (for example, a search for a specific episode title or `S1 E1`): **no** card is injected and zero MDBList calls are made.
-- [ ] Non-media searches (actor/person, album/song, video game, book, general web query with IMDb links in organic results): **no** card is injected and zero MDBList calls are made.
-- [ ] Dynamic navigation between queries (movie -> non-media -> TV show -> same movie): stale card is removed when leaving media pages and at most one card appears per page.
+- [x] TV series or miniseries: card appears above the Ratings card with `TV show` badge when resolved.
+- [x] Anime series: card appears and resolves to the series rather than an individual episode.
+- [x] Individual TV episode (for example, a search for a specific episode title or `S1 E1`): **no** card is injected and zero MDBList calls are made.
+- [x] Non-media searches (actor/person, album/song, video game, book, general web query with IMDb links in organic results): **no** card is injected and zero MDBList calls are made.
+- [x] Dynamic navigation between queries (movie -> non-media -> TV show -> same movie): stale card is removed when leaving media pages and at most one card appears per page.
 - [ ] Regional Google domains (for example, `www.google.com` and `www.google.co.uk` or `www.google.co.in`): detection and injection work consistently.
 
 ## Disambiguation and manual search (Live)
 
-- [ ] Ambiguous title (for example, a movie with a remake or same-named TV show): card shows **Choose match (N)**.
-- [ ] Picker rows display title, year, `Movie` or `TV show` badge, score/IMDb ID when available, and saved indicator for titles already on the watchlist.
-- [ ] Picker keyboard navigation works (`ArrowUp`, `ArrowDown`, `Enter`, and `Escape` closes and restores focus).
-- [ ] Clicking outside the picker closes it without modifying the watchlist.
-- [ ] Single match card shows **Wrong match?** and opens the picker to switch matches.
+- [x] Ambiguous title (for example, a movie with a remake or same-named TV show): card shows **Choose match (N)**.
+- [x] Picker rows display title, year, `Movie` or `TV show` badge, score/IMDb ID when available, and saved indicator for titles already on the watchlist.
+- [x] Picker keyboard navigation works (`ArrowUp`, `ArrowDown`, `Enter`, and `Escape` closes and restores focus).
+- [x] Clicking outside the picker closes it without modifying the watchlist.
+- [x] Single match card shows **Wrong match?** and opens the picker to switch matches.
 - [ ] Unmatched title shows **Not found on MDBList.** with **Search MDBList** opening the picker for manual query refinement.
 
 ## Watchlist actions and persistence (Live)
 
-- [ ] Click **Add to MDBList watchlist**: shows saving state, then switches to **In MDBList watchlist**.
-- [ ] Reload the Google Search page: card still shows **In MDBList watchlist** from the local snapshot and lookup cache (no duplicate add needed).
-- [ ] Open the MDBList watchlist link from the popup and confirm the title is present on MDBList.
-- [ ] Click **In MDBList watchlist** to remove the title: switches back to **Add to MDBList watchlist** and stays removed on reload.
+- [x] Click **Add to watchlist**: shows saving state, then switches to **In watchlist**.
+- [x] Reload the Google Search page: card still shows **In watchlist** from the local snapshot and lookup cache (no duplicate add needed).
+- [x] Open the MDBList watchlist link from the popup and confirm the title is present on MDBList.
+- [x] Click **In watchlist** to remove the title: switches back to **Add to watchlist** and stays removed on reload.
 
 ## Appearance, layout, and quota protection (Live)
 
-- [ ] Light mode and dark mode Google Search themes maintain readable contrast and match surrounding card spacing.
+- [x] Light mode and dark mode Google Search themes maintain readable contrast and match surrounding card spacing.
 - [ ] Narrow viewport (sidebar collapsed inline): card mounts cleanly beneath the entity header without overlapping Google controls.
-- [ ] Enable **Check MDBList only when clicked** in the popup: reload a movie page and verify zero automatic MDBList API calls occur in the background network log until the card button is clicked.
+- [x] Enable **Check MDBList only when clicked** in the popup: reload a movie page and verify zero automatic MDBList API calls occur in the background network log until the card button is clicked.
 - [ ] Rate limit (`429`) handling: confirm the card surfaces a clear error message distinguishing daily limit from 5-minute limit without looping retries.
