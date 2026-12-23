@@ -128,11 +128,14 @@ export function createDeviceCodeAdapter(): DeviceCodeAdapter {
     >(response);
 
     if (!response.ok) {
-      throw new AuthError(
-        'oauth_error',
-        data?.error_description || 'Could not start device code sign in.',
-        response.status,
-      );
+      const detail =
+        data?.error_description ||
+        (data?.error === 'unauthorized_client'
+          ? 'This MDBList app is not enabled for device code sign-in. Use Sign in with MDBList instead.'
+          : data?.error
+            ? `Could not start device code sign-in (${data.error}).`
+            : `Could not start device code sign-in (HTTP ${response.status}).`);
+      throw new AuthError('oauth_error', detail, response.status);
     }
 
     if (!isValidDeviceAuthResponse(data)) {
@@ -289,11 +292,20 @@ export function createDeviceCodeAdapter(): DeviceCodeAdapter {
         );
       }
 
-      throw new AuthError(
-        'oauth_error',
-        data?.error_description || 'Device code sign in failed.',
-        response.status,
-      );
+      if (oauthError === 'unauthorized_client') {
+        throw new AuthError(
+          'oauth_error',
+          'This MDBList app is not enabled for device code sign-in. Use Sign in with MDBList instead.',
+          response.status,
+        );
+      }
+
+      const detail =
+        data?.error_description ||
+        (oauthError
+          ? `Device code sign-in failed (${oauthError}).`
+          : `Device code sign-in failed (HTTP ${response.status}).`);
+      throw new AuthError('oauth_error', detail, response.status);
     }
   }
 

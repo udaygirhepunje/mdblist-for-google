@@ -333,6 +333,36 @@ describe('MDBList Device Code adapter contracts', () => {
       }),
     ).rejects.toMatchObject({ code: 'expired_token' });
 
+    await expect(
+      adapter.pollForToken({
+        clientId: 'c',
+        fetchFn: vi.fn(async () =>
+          jsonResponse({ error: 'unauthorized_client' }, 400),
+        ),
+        now: () => 1_000,
+        sleep: async () => {},
+        authorization: baseAuth,
+      }),
+    ).rejects.toMatchObject({
+      code: 'oauth_error',
+      message: expect.stringContaining('not enabled for device code sign-in'),
+    });
+
+    await expect(
+      adapter.pollForToken({
+        clientId: 'c',
+        fetchFn: vi.fn(async () =>
+          jsonResponse({ error: 'invalid_request' }, 400),
+        ),
+        now: () => 1_000,
+        sleep: async () => {},
+        authorization: baseAuth,
+      }),
+    ).rejects.toMatchObject({
+      code: 'oauth_error',
+      message: 'Device code sign-in failed (invalid_request).',
+    });
+
     const controller = new AbortController();
     controller.abort();
     await expect(
