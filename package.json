@@ -1,9 +1,10 @@
 {
   "name": "mdblist-for-google",
   "version": "0.1.0",
+  "license": "SEE LICENSE IN LICENSE",
   "private": true,
   "type": "module",
-  "description": "Cross-browser MV3 extension to add movies and TV shows from Google Search to your MDBList watchlist.",
+  "description": "Unofficial cross-browser MV3 extension to add movies and TV shows from Google Search to your MDBList watchlist and watched history.",
   "scripts": {
     "postinstall": "wxt prepare",
     "dev": "wxt",

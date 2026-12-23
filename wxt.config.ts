@@ -14,7 +14,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     name: 'MDBList for Google',
     description:
-      'Add movies and TV shows from Google Search directly to your MDBList watchlist and watched history.',
+      'Unofficial extension to add movies and TV shows from Google Search directly to your MDBList watchlist and watched history.',
     version: '0.1.0',
     icons: {
       16: 'icons/icon-16.png',
