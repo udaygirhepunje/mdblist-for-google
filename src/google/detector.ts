@@ -14,7 +14,9 @@ import {
   isElementDisplayedInTree,
   isElementVisible,
   isInsideExcludedSection,
+  isInsideOrganicResultBlock,
   isInsideOrganicResults,
+  isInsideRelatedSection,
   isMainBoundary,
   normalizeText,
   queryAllUnique,
@@ -24,11 +26,11 @@ import type { DetectionResult, MountAnchor } from './types';
 // --- Episode exclusion patterns ---
 const EPISODE_TITLE_OR_SUBTITLE_PATTERNS = [
   /\b(?:television|tv)\s+episode\b/i,
-  /\bseason\s+\d+\s*[,·•\-–—/]\s*episode\s+\d+\b/i,
-  /\bs\d{1,2}\s*[·•\-–—]?\s*e\d{1,3}\b/i,
+  /\bseason\s+\d+\s*[,·‧•\-–—/]\s*episode\s+\d+\b/i,
+  /\bs\d{1,2}\s*[·‧•\-–—]?\s*e\d{1,3}\b/i,
   /\bepisode\s+of\b/i,
-  /(?:^|[·•|])\s*episode\s*(?:[·•|]|$)/i,
-  /(?:^|[·•|])\s*ep\.?\s*\d+\s*(?:[·•|]|$)/i,
+  /(?:^|[·‧•|])\s*episode\s*(?:[·‧•|]|$)/i,
+  /(?:^|[·‧•|])\s*ep\.?\s*\d+\s*(?:[·‧•|]|$)/i,
   /\bepisodio\s+de\s+tv\b/i,
   /\bépisode\s+de\s+série\b/i,
   /\bfernsehepisode\b/i,
@@ -212,7 +214,13 @@ function locateEntityHeader(
 ): LocatedHeader | null {
   const candidates = queryAllUnique(root, GOOGLE_SELECTORS.title);
   for (const titleEl of candidates) {
-    if (!isElementVisible(titleEl) || isInsideExcludedSection(titleEl, root)) {
+    // Mobile Google Search places the entire Knowledge Panel inside `#rso`,
+    // so only reject explicit title elements nested in organic result items or related sections.
+    if (
+      !isElementVisible(titleEl) ||
+      isInsideOrganicResultBlock(titleEl, root) ||
+      isInsideRelatedSection(titleEl, root)
+    ) {
       continue;
     }
 
@@ -273,7 +281,7 @@ function findHeaderContainer(
   let current: Element = titleEl;
   while (current.parentElement && current.parentElement !== root) {
     const parent = current.parentElement;
-    if (isMainBoundary(parent) || parent.id === 'search') {
+    if (isMainBoundary(parent) || parent.id === 'search' || parent.id === 'rso') {
       break;
     }
     if (rhs && parent === rhs) {
@@ -299,7 +307,7 @@ function findMobilePanelScope(
   ratingsCard: Element,
 ): Element | null {
   let current: Element | null = headerContainer.parentElement;
-  while (current && !isMainBoundary(current)) {
+  while (current && !isMainBoundary(current) && current.id !== 'rso') {
     if (current.contains(ratingsCard)) {
       return current.querySelector('#rso') ? null : current;
     }

@@ -13,6 +13,8 @@ import {
   MOBILE_NARROW_FLEX_HEADER_NO_RATINGS,
   MOBILE_NON_MEDIA_PERSON,
   MOBILE_NON_MEDIA_SONG,
+  MOBILE_REAL_EPISODE_INSIDE_RSO,
+  MOBILE_REAL_MOVIE_INSIDE_RSO,
   MOBILE_TV_EPISODE,
   MOBILE_TV_SERIES,
   MOVIE_WITHOUT_IMDB_LINK,
@@ -445,6 +447,50 @@ describe('detectGoogleMedia', () => {
       expect(result.imdbId).toBeUndefined();
       expect(result.mountAnchor.placement).toBe('after');
       expect(result.mountAnchor.target.id).toBe('mobile-header-outer-flex');
+    });
+
+    it('detects real mobile Google Search movie inside #rso with U+2027 subtitle and data-md="17" Ratings card', () => {
+      document.body.innerHTML = MOBILE_REAL_MOVIE_INSIDE_RSO;
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.mediaType).toBe('movie');
+      expect(result.title).toBe('Avengers: Doomsday');
+      expect(result.year).toBe(2026);
+      expect(result.imdbId).toBe('tt21357150');
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('real-mobile-ratings-wrapper');
+    });
+
+    it('rejects real mobile TV episode inside #rso with U+2027 separator', () => {
+      document.body.innerHTML = MOBILE_REAL_EPISODE_INSIDE_RSO;
+
+      expect(detectGoogleMedia(document)).toEqual({
+        kind: 'not_supported',
+        reason: 'tv_episode',
+      });
+    });
+
+    it('still ignores organic .MjjYud web results containing IMDb links inside #rso', () => {
+      document.body.innerHTML = `
+        <div id="cnt">
+          <div id="main" role="main">
+            <div id="search">
+              <div id="rso">
+                <div class="MjjYud">
+                  <div class="title">Organic Search Result</div>
+                  <a href="https://m.imdb.com/title/tt9999999/">8.8/10 IMDb</a>
+                  <a href="https://www.rottentomatoes.com/m/example">90% Rotten Tomatoes</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      expect(detectGoogleMedia(document).kind).toBe('not_supported');
     });
   });
 });

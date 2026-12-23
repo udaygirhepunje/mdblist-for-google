@@ -666,3 +666,91 @@ export const MOBILE_NARROW_FLEX_HEADER_NO_RATINGS = `
   </div>
 </div>
 `;
+
+// Sanitized real mobile Google Search DOM (Firefox Android / Responsive Design Mode, 366x883):
+// Google places the entire Knowledge Panel inside `#rso`, uses U+2027 `‧` in subtitles,
+// renders the Ratings card without `data-attrid` or `role="heading"` (`<span jsname="BQbCV"> Ratings </span>`),
+// and links to `m.imdb.com/title/tt...`.
+export const MOBILE_REAL_MOVIE_INSIDE_RSO = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div id="search">
+      <div id="rso">
+        <div class="MjjYud">
+          <div class="PZPZlf ssJ7i B5dxMb" data-attrid="title">Avengers: Doomsday</div>
+          <div data-attrid="subtitle">2026 ‧ Sci-fi/Action ‧ 2h 30m</div>
+        </div>
+        <div class="MjjYud">
+          <div class="ycw3p">
+            <div data-lsid="cast_card" class="w5mTAe">
+              <div class="otSzTe">
+                <div role="presentation" class="XbtRGb" data-md="13">
+                  <div data-attrid="VisualDigestVisualRefinementsThumbnailRow/CastOfVisualNarrativeWork">
+                    <div role="button" tabindex="0"><span jsname="BQbCV">Cast</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="real-mobile-ratings-wrapper" data-lsid="ratings_card" class="w5mTAe">
+              <div class="otSzTe">
+                <div role="presentation" class="XbtRGb" data-md="17">
+                  <div>
+                    <div class="KNggpc"><span jsname="BQbCV"> Ratings </span></div>
+                    <div class="n9D8ie">
+                      <div class="qEYtbe">
+                        <div class="Rxi0tf">
+                          <a class="twtlJ coTbne" href="https://www.rottentomatoes.com/m/avengers_doomsday">
+                            <div class="np8Dce" aria-label="Avengers: Doomsday scored 39 percent on Rotten Tomatoes." role="listitem">
+                              <span>Rotten Tomatoes</span> <span>39%</span>
+                            </div>
+                          </a>
+                          <a class="twtlJ coTbne" href="https://m.imdb.com/title/tt21357150/">
+                            <div class="np8Dce" aria-label="Avengers: Doomsday scored 6.7 out of 10 on IMDb." role="listitem">
+                              <span>IMDb</span> <span>6.7/10</span>
+                            </div>
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="MjjYud">
+          <h2 class="bNg8Rb">Web results</h2>
+          <div class="g">
+            <a href="https://www.imdb.com/title/tt9999999/">Unrelated organic IMDb result</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_REAL_EPISODE_INSIDE_RSO = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div id="search">
+      <div id="rso">
+        <div class="MjjYud">
+          <div class="PZPZlf ssJ7i B5dxMb" data-attrid="title">Ozymandias</div>
+          <div data-attrid="subtitle">S5 ‧ E14 ‧ TV episode</div>
+        </div>
+        <div class="MjjYud">
+          <div class="ycw3p">
+            <div data-lsid="ratings_card" class="w5mTAe">
+              <div role="presentation" class="XbtRGb" data-md="17">
+                <div><span jsname="BQbCV"> Ratings </span></div>
+                <a href="https://m.imdb.com/title/tt2301451/"><span>IMDb</span> <span>10/10</span></a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+`;

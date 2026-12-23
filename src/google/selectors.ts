@@ -187,14 +187,49 @@ export function isInsideRelatedSection(el: Element, stopAt?: Element | Document)
   return false;
 }
 
+const KNOWLEDGE_PANEL_MODULE_SELECTOR =
+  '[data-md="17"], [data-lsid], .kp-wholepage, .ycw3p';
+
+const ORGANIC_TITLE_EXEMPTION_SELECTOR = `${KNOWLEDGE_PANEL_MODULE_SELECTOR}, [data-attrid="title"]`;
+
+/**
+ * Returns true if `el` sits inside an organic web result item (`.g`,
+ * `[data-sokoban-container]`, or a `.MjjYud` block inside `#rso` that does not
+ * hold a Knowledge Panel module).
+ */
+export function isInsideOrganicResultBlock(el: Element, stopAt?: Element | Document): boolean {
+  let current: Element | null = el;
+  while (current && current !== stopAt) {
+    if (current.hasAttribute('data-sokoban-container')) {
+      return true;
+    }
+    if (current.classList.contains('g') && !current.closest('[data-attrid="title"]')) {
+      // Organic result block
+      if (current.closest('#search') || current.closest('#rso')) {
+        return true;
+      }
+    }
+    if (
+      current.classList.contains('MjjYud') &&
+      current.closest('#rso') &&
+      !current.querySelector(ORGANIC_TITLE_EXEMPTION_SELECTOR)
+    ) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
 /**
  * Returns true if `el` sits inside organic web search results (`#rso` or individual result items).
- * Note: Modern Google Search sometimes places the top entity header bar outside `#rso` (inside `#rcnt` or `#center_col` before `#rso`).
- * If Google places an entity card *with* `data-attrid="title"` inside `#search` before `#rso`, `#rso` will not contain it.
+ * Note: Mobile Google Search places the entire Knowledge Panel inside `#rso`; callers that have
+ * already scoped `stopAt` to an entity header or Ratings card pass that container as `stopAt`
+ * so descendants inside that Knowledge Panel are not rejected while nested `#rso` / `.g` blocks still are.
  */
-export function isInsideOrganicResults(el: Element): boolean {
+export function isInsideOrganicResults(el: Element, stopAt?: Element | Document): boolean {
   let current: Element | null = el;
-  while (current) {
+  while (current && current !== stopAt) {
     if (current.id === 'rso') {
       return true;
     }
@@ -213,7 +248,7 @@ export function isInsideOrganicResults(el: Element): boolean {
 }
 
 export function isInsideExcludedSection(el: Element, stopAt?: Element | Document): boolean {
-  return isInsideOrganicResults(el) || isInsideRelatedSection(el, stopAt);
+  return isInsideOrganicResults(el, stopAt) || isInsideRelatedSection(el, stopAt);
 }
 
 /**
@@ -237,12 +272,13 @@ export function findRatingsCard(root: Document | Element, rhs: Element | null): 
   const scopes: (Element | Document)[] = rhs ? [rhs, root] : [root];
 
   for (const scope of scopes) {
-    // 1. Semantic data-attrid match
+    // 1. Semantic data-attrid match (mobile Knowledge Panels may live inside #rso)
     const attrMatches = queryAllUnique(scope, GOOGLE_SELECTORS.ratingsCard);
     for (const match of attrMatches) {
       if (
         !isElementVisible(match) ||
-        isInsideExcludedSection(match, scope) ||
+        isInsideOrganicResultBlock(match, scope) ||
+        isInsideRelatedSection(match, scope) ||
         !MEDIA_RATING_SOURCE_PATTERN.test(normalizeText(match.textContent))
       ) {
         continue;
@@ -250,10 +286,20 @@ export function findRatingsCard(root: Document | Element, rhs: Element | null): 
       return match;
     }
 
-    // 2. Fallback: card block with a "Ratings" heading containing IMDb / Rotten Tomatoes / Metacritic
-    const headings = scope.querySelectorAll('[role="heading"], h2, h3, h4, .kp-header');
+    // 2. Fallback: card block with a "Ratings" heading containing IMDb / Rotten Tomatoes / Metacritic.
+    // Mobile Google Search renders Ratings headings as `<span jsname="BQbCV"> Ratings </span>`
+    // inside a Knowledge Panel module (`[data-md="17"]` / `[data-lsid]`) nested under `#rso`.
+    const headings = scope.querySelectorAll(
+      '[role="heading"], h2, h3, h4, .kp-header, span[jsname="BQbCV"]',
+    );
     for (const heading of headings) {
-      if (isInsideExcludedSection(heading, scope)) {
+      const isInMobileKpModule = Boolean(heading.closest(KNOWLEDGE_PANEL_MODULE_SELECTOR));
+      if (
+        isInsideRelatedSection(heading, scope) ||
+        (isInMobileKpModule
+          ? isInsideOrganicResultBlock(heading, scope)
+          : isInsideOrganicResults(heading, scope))
+      ) {
         continue;
       }
       const text = normalizeText(heading.textContent);
@@ -262,7 +308,10 @@ export function findRatingsCard(root: Document | Element, rhs: Element | null): 
         if (
           container &&
           isElementVisible(container) &&
-          !isInsideExcludedSection(container, scope) &&
+          !isInsideRelatedSection(container, scope) &&
+          (isInMobileKpModule
+            ? !isInsideOrganicResultBlock(container, scope)
+            : !isInsideOrganicResults(container, scope)) &&
           MEDIA_RATING_SOURCE_PATTERN.test(normalizeText(container.textContent))
         ) {
           return container;
@@ -307,6 +356,8 @@ function findEnclosingCard(heading: Element, stopAt: Element | Document): Elemen
   while (current && current !== stopAt) {
     if (
       current.hasAttribute('data-attrid') ||
+      current.hasAttribute('data-md') ||
+      current.hasAttribute('data-lsid') ||
       current.tagName === 'SECTION' ||
       current.parentElement === stopAt
     ) {
