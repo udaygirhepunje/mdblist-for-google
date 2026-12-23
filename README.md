@@ -1,6 +1,6 @@
-# Google to MDBList Watchlist
+# MDBList for Google
 
-Cross-browser Manifest V3 extension for Chrome and Firefox that adds a watchlist card above Google Search's Ratings card for movies and TV shows.
+Cross-browser Manifest V3 extension for Chrome and Firefox that adds a watchlist and watched-history card above Google Search's Ratings card for movies and TV shows.
 
 ## Features
 

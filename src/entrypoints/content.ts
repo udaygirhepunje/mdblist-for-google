@@ -35,7 +35,7 @@ import type {
 export { SHADOW_HOST_ATTRIBUTE };
 
 const OPEN_POPUP_FALLBACK =
-  'Click the Google to MDBList icon in your browser toolbar to sign in.';
+  'Click the MDBList for Google icon in your browser toolbar to sign in.';
 
 function toMediaIdentity(handle: MountedCardHandle): MediaIdentity {
   return {

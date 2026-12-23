@@ -21,7 +21,7 @@ import type { AuthStatus, DeviceCodeState } from '../shared/types';
 import { getSettings, setSettings } from '../shared/settings';
 
 const OPEN_POPUP_FALLBACK_MESSAGE =
-  'Click the Google to MDBList icon in your browser toolbar to sign in.';
+  'Click the MDBList for Google icon in your browser toolbar to sign in.';
 
 async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
   const actionApi = browser.action as { openPopup?: () => Promise<void> } | undefined;

@@ -2,7 +2,7 @@
 
 Effective date: December 23, 2026
 
-Google to MDBList Watchlist is a browser extension for Chrome and Firefox that lets you add movies and TV shows from Google Search to your own MDBList watchlist.
+MDBList for Google is a browser extension for Chrome and Firefox that lets you add movies and TV shows from Google Search to your own MDBList watchlist and watched history.
 
 ## What stays on your device
 

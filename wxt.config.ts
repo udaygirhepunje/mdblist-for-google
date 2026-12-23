@@ -12,9 +12,9 @@ export default defineConfig({
     plugins: [preact()],
   }),
   manifest: ({ browser }) => ({
-    name: 'Google to MDBList Watchlist',
+    name: 'MDBList for Google',
     description:
-      'Add movies and TV shows from Google Search directly to your MDBList watchlist.',
+      'Add movies and TV shows from Google Search directly to your MDBList watchlist and watched history.',
     version: '0.1.0',
     icons: {
       16: 'icons/icon-16.png',

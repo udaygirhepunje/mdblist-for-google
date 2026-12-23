@@ -568,7 +568,7 @@ describe('accessibility attributes, keyboard flow, and focus management', () => 
           kind: 'unauthorized',
           message: 'Your MDBList session expired. Sign in again.',
         },
-        signInHint: 'Click the Google to MDBList icon in your browser toolbar to sign in.',
+        signInHint: 'Click the MDBList for Google icon in your browser toolbar to sign in.',
         onSearch: vi.fn(),
         onSelect: vi.fn(),
         onClose: vi.fn(),
@@ -580,7 +580,7 @@ describe('accessibility attributes, keyboard flow, and focus management', () => 
       'Sign in to MDBList',
     );
     expect(host.querySelector('.gtm-picker-error .gtm-note')?.textContent).toBe(
-      'Click the Google to MDBList icon in your browser toolbar to sign in.',
+      'Click the MDBList for Google icon in your browser toolbar to sign in.',
     );
   });
 });
