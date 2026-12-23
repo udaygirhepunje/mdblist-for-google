@@ -68,6 +68,13 @@ npm run package       # Build both Chrome and Firefox zip archives
 2. Open `about:debugging#/runtime/this-firefox`.
 3. Click **Load Temporary Add-on...** and select `.output/firefox-mv3/manifest.json`.
 
+### Firefox for Android
+
+Firefox for Android requires version `142.0` or later. Because `identity.launchWebAuthFlow()` is unavailable on Android, set `VITE_MDBLIST_DEVICE_CLIENT_ID` before building so the popup uses Device Code sign-in.
+
+1. Run `npm run zip:firefox` to generate `.output/mdblist-for-google-*-firefox.zip`.
+2. In Firefox Nightly for Android, open Settings, enable the Debug Menu, choose **Install add-on from file**, and select the zip package. Or run `web-ext run --target=firefox-android` against `.output/firefox-mv3`.
+
 ## Documentation
 
 - [Privacy policy](PRIVACY.md)
