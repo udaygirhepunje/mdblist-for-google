@@ -1,0 +1,258 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { detectGoogleMedia, extractYearFromText, parseImdbTitleIdFromHref } from '..';
+import {
+  AMBIGUOUS_MEDIA_ANY,
+  ANIME_SERIES_LAYOUT,
+  BOOK_NOVEL_PANEL,
+  COLLAPSED_HIDDEN_RHS,
+  GENERAL_WEB_SEARCH,
+  LOCALIZED_GERMAN_SHOW,
+  LOCALIZED_SPANISH_MOVIE,
+  MOVIE_WITHOUT_IMDB_LINK,
+  MOVIE_WITHOUT_RATINGS_CARD,
+  MOVIE_WITH_AWARDS_NO_ATTRID,
+  MOVIE_WITH_IMDB_SPLIT_LAYOUT,
+  MOVIE_WITH_REDIRECT_IMDB_IN_CLASSIC_RHS,
+  MOVIE_WITH_RELATED_IMDB_POLLUTION,
+  MUSIC_ALBUM_PANEL,
+  NARROW_VIEWPORT_NO_RHS,
+  PERSON_ACTOR_PANEL,
+  TV_EPISODE_SEASON_EPISODE,
+  TV_EPISODE_SHORTHAND,
+  TV_MINISERIES_LAYOUT,
+  TV_SERIES_SPLIT_LAYOUT,
+  VIDEO_GAME_PANEL,
+} from './fixtures';
+
+describe('detectGoogleMedia', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('detects a movie in Google modern split layout with IMDb ID and anchors before Ratings in #rhs', () => {
+    document.body.innerHTML = MOVIE_WITH_IMDB_SPLIT_LAYOUT;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('Inception');
+    expect(result.year).toBe(2010);
+    expect(result.imdbId).toBe('tt1375666');
+    expect(result.mountAnchor.placement).toBe('before');
+    expect(result.mountAnchor.target.classList.contains('ratings-card')).toBe(true);
+  });
+
+  it('detects a movie without a direct IMDb link and ignores organic result IMDb links', () => {
+    document.body.innerHTML = MOVIE_WITHOUT_IMDB_LINK;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('Arrival');
+    expect(result.year).toBe(2016);
+    expect(result.imdbId).toBeUndefined();
+    expect(result.mountAnchor.placement).toBe('before');
+  });
+
+  it('falls back to prepending to #rhs when no Ratings card is present', () => {
+    document.body.innerHTML = MOVIE_WITHOUT_RATINGS_CARD;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('Dune: Part Two');
+    expect(result.year).toBe(2024);
+    expect(result.mountAnchor.placement).toBe('prepend');
+    expect(result.mountAnchor.target.id).toBe('rhs');
+  });
+
+  it('does not treat a movie with an Awards row and no kc:/film attrid as a person', () => {
+    document.body.innerHTML = MOVIE_WITH_AWARDS_NO_ATTRID;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('Everything Everywhere All at Once');
+    expect(result.year).toBe(2022);
+  });
+
+  it('never extracts IMDb IDs from "People also search for", organic results, or imdb.com/name/ links', () => {
+    document.body.innerHTML = MOVIE_WITH_RELATED_IMDB_POLLUTION;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('Interstellar');
+    expect(result.year).toBe(2014);
+    expect(result.imdbId).toBeUndefined();
+  });
+
+  it('detects a classic single-panel #rhs movie and unwraps Google /url?q= IMDb redirects', () => {
+    document.body.innerHTML = MOVIE_WITH_REDIRECT_IMDB_IN_CLASSIC_RHS;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('movie');
+    expect(result.title).toBe('The Matrix');
+    expect(result.year).toBe(1999);
+    expect(result.imdbId).toBe('tt0133093');
+    expect(result.mountAnchor.placement).toBe('before');
+  });
+
+  it('detects TV series, miniseries, and anime series as show without tripping the episode guard', () => {
+    for (const [html, expectedTitle, expectedYear, expectedImdb] of [
+      [TV_SERIES_SPLIT_LAYOUT, 'Breaking Bad', 2008, 'tt0903747'],
+      [TV_MINISERIES_LAYOUT, 'Chernobyl', 2019, 'tt7366338'],
+      [ANIME_SERIES_LAYOUT, 'Attack on Titan', 2013, 'tt2560140'],
+    ] as const) {
+      document.body.innerHTML = html;
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') continue;
+
+      expect(result.mediaType).toBe('show');
+      expect(result.title).toBe(expectedTitle);
+      expect(result.year).toBe(expectedYear);
+      expect(result.imdbId).toBe(expectedImdb);
+      expect(result.mountAnchor.placement).toBe('before');
+    }
+  });
+
+  it('falls back to mediaType "any" when a single title has a Ratings card and year/genre only', () => {
+    document.body.innerHTML = AMBIGUOUS_MEDIA_ANY;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind !== 'media') return;
+
+    expect(result.mediaType).toBe('any');
+    expect(result.title).toBe('Fargo');
+    expect(result.year).toBe(1996);
+    expect(result.imdbId).toBe('tt0116282');
+  });
+
+  it('rejects individual TV episodes', () => {
+    document.body.innerHTML = TV_EPISODE_SEASON_EPISODE;
+    expect(detectGoogleMedia(document)).toEqual({
+      kind: 'not_supported',
+      reason: 'tv_episode',
+    });
+
+    document.body.innerHTML = TV_EPISODE_SHORTHAND;
+    expect(detectGoogleMedia(document)).toEqual({
+      kind: 'not_supported',
+      reason: 'tv_episode',
+    });
+  });
+
+  it('rejects non-media entity panels and general web searches', () => {
+    const cases = [
+      PERSON_ACTOR_PANEL,
+      MUSIC_ALBUM_PANEL,
+      VIDEO_GAME_PANEL,
+      BOOK_NOVEL_PANEL,
+      GENERAL_WEB_SEARCH,
+    ];
+
+    for (const html of cases) {
+      document.body.innerHTML = html;
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('not_supported');
+    }
+  });
+
+  it('falls back inline after the entity subtitle when #rhs is absent or collapsed', () => {
+    document.body.innerHTML = NARROW_VIEWPORT_NO_RHS;
+    const narrow = detectGoogleMedia(document);
+    expect(narrow.kind).toBe('media');
+    if (narrow.kind === 'media') {
+      expect(narrow.title).toBe('Parasite');
+      expect(narrow.imdbId).toBe('tt6751668');
+      expect(narrow.mountAnchor.placement).toBe('after');
+      expect(narrow.mountAnchor.target.id).toBe('entity-subtitle');
+    }
+
+    document.body.innerHTML = COLLAPSED_HIDDEN_RHS;
+    const hidden = detectGoogleMedia(document);
+    expect(hidden.kind).toBe('media');
+    if (hidden.kind === 'media') {
+      expect(hidden.title).toBe('Spirited Away');
+      expect(hidden.mountAnchor.placement).toBe('after');
+      expect(hidden.mountAnchor.target.id).toBe('entity-subtitle');
+    }
+  });
+
+  it('detects localized non-English movie and show subtitles', () => {
+    document.body.innerHTML = LOCALIZED_SPANISH_MOVIE;
+    const es = detectGoogleMedia(document);
+    expect(es.kind).toBe('media');
+    if (es.kind === 'media') {
+      expect(es.mediaType).toBe('movie');
+      expect(es.title).toBe('Origen');
+      expect(es.year).toBe(2010);
+      expect(es.imdbId).toBe('tt1375666');
+    }
+
+    document.body.innerHTML = LOCALIZED_GERMAN_SHOW;
+    const de = detectGoogleMedia(document);
+    expect(de.kind).toBe('media');
+    if (de.kind === 'media') {
+      expect(de.mediaType).toBe('show');
+      expect(de.title).toBe('Dark');
+      expect(de.year).toBe(2017);
+      expect(de.imdbId).toBe('tt5753856');
+    }
+  });
+
+  it('rejects list/collection titles even if structured like a header', () => {
+    document.body.innerHTML = `
+      <div id="rcnt">
+        <div id="center_col">
+          <div data-attrid="title">Top 10 sci-fi movies</div>
+          <div data-attrid="subtitle">Film list · 2024</div>
+        </div>
+        <div id="rhs">
+          <div data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews">
+            <a href="https://www.imdb.com/title/tt1375666/">8.8/10 IMDb</a>
+          </div>
+        </div>
+      </div>
+    `;
+    expect(detectGoogleMedia(document)).toEqual({
+      kind: 'not_supported',
+      reason: 'list_query',
+    });
+  });
+});
+
+describe('IMDb URL and year parsing helpers', () => {
+  it('parses canonical IMDb title IDs and rejects non-title URLs', () => {
+    expect(parseImdbTitleIdFromHref('https://www.imdb.com/title/tt1375666/')).toBe('tt1375666');
+    expect(parseImdbTitleIdFromHref('https://m.imdb.com/title/TT0903747?ref_=fn_al_tt_1')).toBe('tt0903747');
+    expect(parseImdbTitleIdFromHref('/url?q=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0133093%2F&sa=U')).toBe('tt0133093');
+    expect(parseImdbTitleIdFromHref('https://www.imdb.com/name/nm0634240/')).toBeUndefined();
+    expect(parseImdbTitleIdFromHref('https://www.imdb.com/list/ls0123456/')).toBeUndefined();
+    expect(parseImdbTitleIdFromHref('')).toBeUndefined();
+  });
+
+  it('extracts valid release years and range start years', () => {
+    expect(extractYearFromText('2010 · Sci-fi/Action · 2h 28m')).toBe(2010);
+    expect(extractYearFromText('TV series · 2008–2013 · 5 seasons')).toBe(2008);
+    expect(extractYearFromText('2022– · Drama')).toBe(2022);
+    expect(extractYearFromText('16 July 2010')).toBe(2010);
+    expect(extractYearFromText('148 minutes')).toBeUndefined();
+    expect(extractYearFromText('1400')).toBeUndefined();
+  });
+});

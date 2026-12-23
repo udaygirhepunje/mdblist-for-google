@@ -1,8 +1,16 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
+import {
+  SHADOW_HOST_ATTRIBUTE,
+  startGoogleMediaObserver,
+} from '../google';
 import { GOOGLE_SEARCH_MATCH_PATTERNS } from '../shared/googleDomains';
 
-export const SHADOW_HOST_ATTRIBUTE = 'data-google-to-mdblist-host';
+export { SHADOW_HOST_ATTRIBUTE };
 
+/**
+ * Retained for scaffold contract tests (`src/shared/__tests__/scaffold.test.ts`).
+ * Production `main()` uses `startGoogleMediaObserver` from `src/google`.
+ */
 export function ensureShadowSmokeHost(root: ParentNode = document): HTMLElement | null {
   const existing = root.querySelector<HTMLElement>(`[${SHADOW_HOST_ATTRIBUTE}]`);
   if (existing) {
@@ -35,7 +43,13 @@ export function ensureShadowSmokeHost(root: ParentNode = document): HTMLElement 
 export default defineContentScript({
   matches: [...GOOGLE_SEARCH_MATCH_PATTERNS],
   runAt: 'document_idle',
-  main() {
-    ensureShadowSmokeHost(document);
+  main(ctx) {
+    const controller = startGoogleMediaObserver({
+      doc: document,
+      win: window,
+    });
+    ctx.onInvalidated(() => {
+      controller.stop();
+    });
   },
 });
