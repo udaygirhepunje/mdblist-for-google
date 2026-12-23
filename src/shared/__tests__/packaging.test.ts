@@ -57,12 +57,16 @@ describe('release packaging contracts', () => {
   it('ships clean store documentation without em dashes', () => {
     const privacy = readFileSync(resolve(ROOT_DIR, 'PRIVACY.md'), 'utf8');
     const readme = readFileSync(resolve(ROOT_DIR, 'README.md'), 'utf8');
+    const development = readFileSync(
+      resolve(ROOT_DIR, 'docs', 'development.md'),
+      'utf8',
+    );
     const checklist = readFileSync(
       resolve(ROOT_DIR, 'docs', 'manual-verification.md'),
       'utf8',
     );
 
-    for (const doc of [privacy, readme, checklist]) {
+    for (const doc of [privacy, readme, development, checklist]) {
       expect(doc).not.toMatch(/[\u2013\u2014]/);
     }
 
@@ -74,12 +78,18 @@ describe('release packaging contracts', () => {
     expect(privacy).toContain('identity');
     expect(privacy).toContain('storage');
 
-    expect(readme).toContain('VITE_MDBLIST_CLIENT_ID');
-    expect(readme).toContain('npm run build');
-    expect(readme).toContain('npm run build:firefox');
-    expect(readme).toContain('npm run package');
+    expect(readme).toContain('https://addons.mozilla.org/firefox/addon/mdblist-for-google/');
+    expect(readme).toContain('https://github.com/udaygirhepunje/mdblist-for-google/releases/latest');
+    expect(readme).toContain('chrome://extensions');
+    expect(readme).toContain('Load unpacked');
+    expect(readme).toContain('docs/development.md');
     expect(readme).toContain('PRIVACY.md');
     expect(readme).toContain('docs/manual-verification.md');
+
+    expect(development).toContain('VITE_MDBLIST_CLIENT_ID');
+    expect(development).toContain('npm run build');
+    expect(development).toContain('npm run build:firefox');
+    expect(development).toContain('npm run package');
 
     expect(checklist).toContain('Public PKCE');
     expect(checklist).toContain('device code');
