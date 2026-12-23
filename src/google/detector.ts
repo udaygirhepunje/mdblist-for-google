@@ -7,9 +7,11 @@ import {
 import { extractScopedImdbId } from './imdb';
 import {
   GOOGLE_SELECTORS,
+  findInlineAnchorTarget,
   findRatingsAnchorTarget,
   findRatingsCard,
   findSidebar,
+  isElementDisplayedInTree,
   isElementVisible,
   isInsideExcludedSection,
   isInsideOrganicResults,
@@ -539,17 +541,45 @@ function resolveMountAnchor(
   header: LocatedHeader,
 ): MountAnchor | null {
   if (rhs) {
-    if (ratingsCard && rhs.contains(ratingsCard)) {
+    if (ratingsCard && rhs.contains(ratingsCard) && isElementDisplayedInTree(ratingsCard)) {
       const target = findRatingsAnchorTarget(ratingsCard, rhs);
       return { target, placement: 'before' };
     }
     return { target: rhs, placement: 'prepend' };
   }
 
-  // Narrow viewport / collapsed `#rhs`: inject inline directly below the entity subtitle.
-  if (header.subtitleEl) {
-    return { target: header.subtitleEl, placement: 'after' };
+  // Narrow viewport / collapsed `#rhs`: if Google moved a separate Ratings card
+  // into the main column and it is visible, anchor directly above it just like desktop.
+  // Never anchor before the entity header itself, <html>, or <body>.
+  if (
+    ratingsCard &&
+    isElementDisplayedInTree(ratingsCard) &&
+    ratingsCard.tagName !== 'HTML' &&
+    ratingsCard.tagName !== 'BODY' &&
+    !ratingsCard.contains(header.titleEl) &&
+    !header.headerContainer.contains(ratingsCard)
+  ) {
+    const scope =
+      ratingsCard.closest('#center_col, #rcnt, #main, main') ??
+      ratingsCard.ownerDocument?.body ??
+      ratingsCard.parentElement;
+    if (scope) {
+      const target = findRatingsAnchorTarget(ratingsCard, scope);
+      if (
+        target.tagName !== 'HTML' &&
+        target.tagName !== 'BODY' &&
+        !target.contains(header.titleEl)
+      ) {
+        return { target, placement: 'before' };
+      }
+    }
   }
 
-  return { target: header.titleEl, placement: 'after' };
+  // Fallback when no visible Ratings card exists: place after the outer block
+  // header row so we never squeeze inside a horizontal flex subtitle row.
+  const rawAnchor = header.subtitleEl ?? header.titleEl;
+  return {
+    target: findInlineAnchorTarget(rawAnchor, header.headerContainer),
+    placement: 'after',
+  };
 }

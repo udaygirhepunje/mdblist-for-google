@@ -194,6 +194,59 @@ describe('detectGoogleMedia', () => {
     }
   });
 
+  it('mounts above a visible Ratings card in the main column on narrow viewports', () => {
+    document.body.innerHTML = `
+      <div id="rcnt">
+        <div id="center_col">
+          <div class="entity-header-bar">
+            <div data-attrid="title" role="heading" aria-level="2">Harry Potter and the Chamber of Secrets</div>
+            <div id="subtitle-row" style="display: flex; flex-direction: row;">
+              <div data-attrid="subtitle">2002 · Family/Fantasy · 2h 41m</div>
+            </div>
+          </div>
+          <div id="where-to-watch">Where to watch</div>
+          <div id="inline-ratings" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews">
+            <div>Ratings</div>
+            <a href="https://www.imdb.com/title/tt0295297/">7.5/10 IMDb</a>
+          </div>
+        </div>
+        <div id="rhs" style="display: none;"></div>
+      </div>
+    `;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind === 'media') {
+      expect(result.title).toBe('Harry Potter and the Chamber of Secrets');
+      expect(result.imdbId).toBe('tt0295297');
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('inline-ratings');
+    }
+  });
+
+  it('walks out of horizontal flex subtitle rows for inline fallback without Ratings card', () => {
+    document.body.innerHTML = `
+      <div id="rcnt">
+        <div id="center_col">
+          <div class="entity-header-bar">
+            <div data-attrid="title" role="heading" aria-level="2">Harry Potter and the Chamber of Secrets</div>
+            <div id="subtitle-flex-row" style="display: flex; align-items: center;">
+              <div id="entity-subtitle" data-attrid="subtitle">2002 · Family/Fantasy · 2h 41m</div>
+              <button type="button">More</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const result = detectGoogleMedia(document);
+    expect(result.kind).toBe('media');
+    if (result.kind === 'media') {
+      expect(result.mountAnchor.placement).toBe('after');
+      expect(result.mountAnchor.target.id).toBe('subtitle-flex-row');
+    }
+  });
+
   it('detects localized non-English movie and show subtitles', () => {
     document.body.innerHTML = LOCALIZED_SPANISH_MOVIE;
     const es = detectGoogleMedia(document);

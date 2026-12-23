@@ -318,7 +318,12 @@ function findEnclosingCard(heading: Element, stopAt: Element | Document): Elemen
 function findRatingsWrapperForLink(link: Element, stopAt: Element | Document): Element | null {
   let current: Element | null = link.parentElement;
   let best: Element | null = null;
-  while (current && current !== stopAt) {
+  while (
+    current &&
+    current !== stopAt &&
+    current.tagName !== 'HTML' &&
+    current.tagName !== 'BODY'
+  ) {
     const text = normalizeText(current.textContent);
     if (text.length > 800) {
       break;
@@ -335,20 +340,83 @@ function findRatingsWrapperForLink(link: Element, stopAt: Element | Document): E
 }
 
 /**
- * Given a ratings card element inside `#rhs`, return the card wrapper element
- * that sits cleanly as a sibling card in `#rhs` so our injected card lands
- * directly above Ratings without breaking an inner flex/grid row.
+ * Returns true if `el` and all of its ancestors are visible (not hidden by
+ * `hidden`, `aria-hidden="true"`, or `display: none` / `visibility: hidden`).
  */
-export function findRatingsAnchorTarget(ratingsCard: Element, rhs: Element): Element {
+export function isElementDisplayedInTree(el: Element): boolean {
+  let current: Element | null = el;
+  while (current) {
+    if (!isElementVisible(current)) {
+      return false;
+    }
+    current = current.parentElement;
+  }
+  return true;
+}
+
+function isHorizontalFlexContainer(el: Element): boolean {
+  const inlineStyle = (el.getAttribute('style') ?? '').toLowerCase();
+  if (/display\s*:\s*(inline-)?flex/.test(inlineStyle)) {
+    const dirMatch = inlineStyle.match(/flex-direction\s*:\s*([a-z-]+)/);
+    return !dirMatch || !dirMatch[1]?.startsWith('column');
+  }
+
+  const win = el.ownerDocument?.defaultView;
+  if (win && typeof win.getComputedStyle === 'function') {
+    const style = win.getComputedStyle(el);
+    if (style.display === 'flex' || style.display === 'inline-flex') {
+      const dir = (style.flexDirection ?? '').toLowerCase();
+      return !dir.startsWith('column');
+    }
+  }
+  return false;
+}
+
+/**
+ * When falling back inline (no visible Ratings card), walk out of horizontal
+ * flex wrappers around the subtitle/title so the card lands on its own full row
+ * beneath the entity header instead of squeezing beside the subtitle text.
+ */
+export function findInlineAnchorTarget(el: Element, stopAt?: Element): Element {
+  let current: Element = el;
+  while (current.parentElement) {
+    const parent = current.parentElement;
+    if (
+      parent.id === 'center_col' ||
+      parent.id === 'rcnt' ||
+      parent.id === 'main' ||
+      parent.tagName === 'MAIN' ||
+      parent.tagName === 'BODY' ||
+      parent.tagName === 'HTML'
+    ) {
+      break;
+    }
+    if (isHorizontalFlexContainer(parent)) {
+      current = parent;
+      if (stopAt && current === stopAt) {
+        break;
+      }
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+/**
+ * Given a ratings card element inside a layout container (`#rhs` or main column),
+ * return the card wrapper element that sits cleanly as a sibling card so our
+ * injected card lands directly above Ratings without breaking an inner flex/grid row.
+ */
+export function findRatingsAnchorTarget(ratingsCard: Element, container: Element): Element {
   let current: Element = ratingsCard;
-  while (current.parentElement && current.parentElement !== rhs) {
+  while (current.parentElement && current.parentElement !== container) {
     const parent = current.parentElement;
     // Stop walking up if parent contains multiple distinct fact cards (e.g. a whole knowledge panel container).
     const siblingCards = Array.from(parent.children).filter(
       (child) => isElement(child) && child !== current && isElementVisible(child),
     );
     if (siblingCards.length > 0) {
-      // Wait: if parent is the card list container inside `#rhs`, `current` is the Ratings card itself!
       return current;
     }
     current = parent;
