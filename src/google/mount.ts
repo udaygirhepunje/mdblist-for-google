@@ -306,14 +306,20 @@ export function mountCard(
   }
 
   const isInline = media.mountAnchor.placement === 'after';
-  host.setAttribute('data-placement', isInline ? 'inline' : 'sidebar');
+  const isInSidebar = Boolean(media.mountAnchor.target.closest('#rhs, [data-rhs]'));
+  host.setAttribute('data-placement', isInline ? 'inline' : isInSidebar ? 'sidebar' : 'inline-before');
   if (isInline) {
     host.style.marginTop = '8px';
     host.style.marginBottom = '12px';
     host.style.maxWidth = 'min(100%, 420px)';
     host.style.width = '100%';
-  } else {
+  } else if (isInSidebar) {
     host.style.marginTop = '0';
+    host.style.marginBottom = '12px';
+    host.style.maxWidth = '100%';
+    host.style.width = '100%';
+  } else {
+    host.style.marginTop = '12px';
     host.style.marginBottom = '12px';
     host.style.maxWidth = '100%';
     host.style.width = '100%';
