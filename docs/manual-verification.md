@@ -38,7 +38,7 @@ Checks marked **(Live)** require a real browser, live Google Search, and a built
 - [x] Picker keyboard navigation works (`ArrowUp`, `ArrowDown`, `Enter`, and `Escape` closes and restores focus).
 - [x] Clicking outside the picker closes it without modifying the watchlist.
 - [x] Single match card shows **Wrong match?** and opens the picker to switch matches.
-- [ ] Unmatched title shows **Not found on MDBList.** with **Search MDBList** opening the picker for manual query refinement.
+- [x] Unmatched title shows **Not found on MDBList.** with **Search MDBList** opening the picker for manual query refinement.
 
 ## Watchlist actions and persistence (Live)
 
@@ -50,19 +50,19 @@ Checks marked **(Live)** require a real browser, live Google Search, and a built
 ## Appearance, layout, and quota protection (Live)
 
 - [x] Light mode and dark mode Google Search themes maintain readable contrast and match surrounding card spacing.
-- [ ] Narrow viewport (sidebar collapsed inline): card mounts cleanly beneath the entity header without overlapping Google controls.
+- [x] Narrow viewport (sidebar collapsed inline): card mounts cleanly beneath the entity header without overlapping Google controls.
 - [x] Enable **Check MDBList only when clicked** in the popup: reload a movie page and verify zero automatic MDBList API calls occur in the background network log until the card button is clicked.
 - [ ] Rate limit (`429`) handling: confirm the card surfaces a clear error message distinguishing daily limit from 5-minute limit without looping retries.
 
 ## Firefox for Android (Live)
 
-- [ ] Install/sideload `.output/mdblist-for-google-*-firefox.zip` in Firefox Nightly for Android (Debug Menu > Install add-on from file) or launch with `web-ext run --target=firefox-android`, and confirm the extension loads with zero manifest errors on version `142.0` or later.
-- [ ] Open the extension popup signed out and verify **Use device code** is the primary button (with no Public PKCE button). Complete Device Code sign-in by switching tabs to approve on MDBList, then return to confirm the session survives background suspension and finishes signing in.
-- [ ] Search for a movie: confirm the card mounts cleanly with touch-friendly spacing and resolves accurately.
-- [ ] Search for a TV series or miniseries: confirm the card mounts cleanly with the `TV show` badge.
-- [ ] Search for an individual TV episode: confirm no card is injected and zero MDBList API calls are made.
-- [ ] Tap **Add to watchlist** and **Mark watched** (and toggle both off): confirm active states update and persist after reloading the page without sticky hover label flips.
-- [ ] Open the disambiguation picker on an ambiguous title or via **Wrong match?**: confirm it wraps and scrolls inside the viewport without horizontal overflow and closes cleanly on outside tap.
-- [ ] Verify both dark and light Google themes keep readable contrast and match surrounding card colors.
-- [ ] Enable **Check MDBList only when clicked** in the popup, reload a movie search page, and confirm zero automatic MDBList API calls run until you tap the card button.
-- [ ] Tap **Sign out** in the popup and confirm tokens, pending device-code state, and cached watchlist data are cleared.
+- [x] Install/sideload `.output/mdblist-for-google-*-firefox.zip` in Firefox Nightly for Android (Debug Menu > Install add-on from file) or launch with `web-ext run --target=firefox-android`, and confirm the extension loads with zero manifest errors on version `142.0` or later.
+- [x] Open the extension popup signed out and verify **Use device code** is the primary button (with no Public PKCE button). Complete Device Code sign-in by switching tabs to approve on MDBList, then return to confirm the session survives background suspension and finishes signing in.
+- [x] Search for a movie: confirm the card mounts cleanly with touch-friendly spacing and resolves accurately.
+- [x] Search for a TV series or miniseries: confirm the card mounts cleanly with the `TV show` badge.
+- [x] Search for an individual TV episode: confirm no card is injected and zero MDBList API calls are made.
+- [x] Tap **Add to watchlist** and **Mark watched** (and toggle both off): confirm active states update and persist after reloading the page without sticky hover label flips.
+- [x] Open the disambiguation picker on an ambiguous title or via **Wrong match?**: confirm it wraps and scrolls inside the viewport without horizontal overflow and closes cleanly on outside tap.
+- [x] Verify both dark and light Google themes keep readable contrast and match surrounding card colors.
+- [x] Enable **Check MDBList only when clicked** in the popup, reload a movie search page, and confirm zero automatic MDBList API calls run until you tap the card button.
+- [x] Tap **Sign out** in the popup and confirm tokens, pending device-code state, and cached watchlist data are cleared.
