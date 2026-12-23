@@ -23,6 +23,8 @@ export interface RateLimitSnapshot {
 
 export interface UserSummary {
   username: string;
+  displayName?: string;
+  avatarUrl?: string;
   plan?: string;
   rateLimit?: RateLimitSnapshot;
 }

@@ -725,6 +725,25 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
     });
 
     expect(parseRateLimitHeaders(new Headers())).toBeNull();
+
+    const withProfile = parseUserResponse({
+      username: 'uday_girhepunje',
+      name: 'Uday Girhepunje',
+      avatar_url: 'https://mdblist.com/media/avatar.png',
+      plan: 'supporter',
+    });
+    expect(withProfile).toEqual({
+      username: 'uday_girhepunje',
+      displayName: 'Uday Girhepunje',
+      avatarUrl: 'https://mdblist.com/media/avatar.png',
+      plan: 'supporter',
+    });
+
+    const unsafeAvatar = parseUserResponse({
+      username: 'alex',
+      avatar_url: 'javascript:alert(1)',
+    });
+    expect(unsafeAvatar.avatarUrl).toBeUndefined();
   });
 
   it('validates all auth runtime message types', () => {

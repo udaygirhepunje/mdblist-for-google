@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'preact/hooks';
 import { getMdblistWatchlistUrl } from '../../auth/config';
 import { browser } from '../../shared/browser';
+import { MdblistLogo } from '../../shared/MdblistLogo';
 import type {
   AuthDeviceCancelResult,
   AuthDeviceStartResult,
@@ -12,7 +13,7 @@ import {
   normalizeSettings,
   type ExtensionSettings,
 } from '../../shared/settings';
-import type { AuthStatus, DeviceCodeState } from '../../shared/types';
+import type { AuthStatus, DeviceCodeState, UserSummary } from '../../shared/types';
 
 function formatResetTime(resetAt: string): string {
   const timestamp = Date.parse(resetAt);
@@ -20,9 +21,75 @@ function formatResetTime(resetAt: string): string {
     return resetAt;
   }
   return new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
   }).format(new Date(timestamp));
+}
+
+function formatHandle(username: string): string {
+  const cleaned = username.trim().replace(/^@+/, '');
+  return cleaned.length > 0 ? `@${cleaned}` : '@user';
+}
+
+function formatDisplayName(user: UserSummary | undefined): string {
+  if (user?.displayName) {
+    return user.displayName;
+  }
+  const raw = user?.username?.trim().replace(/^@+/, '');
+  if (!raw || raw === 'MDBList user') {
+    return 'MDBList user';
+  }
+  const words = raw
+    .replace(/[._-]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) {
+    return raw;
+  }
+  return words
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+function getInitials(label: string): string {
+  const parts = label.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) {
+    return 'M';
+  }
+  if (parts.length === 1) {
+    return parts[0]!.slice(0, 1).toUpperCase();
+  }
+  return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase();
+}
+
+function formatPlanLabel(plan: string): string {
+  const trimmed = plan.trim();
+  if (trimmed.length === 0) {
+    return trimmed;
+  }
+  return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+}
+
+function ExternalLinkIcon() {
+  return (
+    <svg
+      class="popup-icon"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9.5 2.5h4v4" />
+      <path d="M13.5 2.5L7.5 8.5" />
+      <path d="M12.5 9.2v3.3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3.3" />
+    </svg>
+  );
 }
 
 export function App() {
@@ -36,6 +103,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [avatarFailed, setAvatarFailed] = useState(false);
 
   const lazyToggleId = useId();
   const lazyDescId = useId();
@@ -155,6 +223,13 @@ export function App() {
       window.clearInterval(timer);
     };
   }, [deviceFlow.status]);
+
+  const user = authStatus?.state === 'signed_in' ? authStatus.user : undefined;
+  const avatarUrl = user?.avatarUrl;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatarUrl]);
 
   async function handlePkceSignIn() {
     setError(null);
@@ -288,15 +363,26 @@ export function App() {
   const isDeviceConfigured = authStatus?.deviceClientConfigured === true;
   const isAnyClientUnconfigured =
     authStatus !== null && !isPkceConfigured && !isDeviceConfigured;
-  const user = authStatus?.state === 'signed_in' ? authStatus.user : undefined;
   const rateLimit = user?.rateLimit;
+  const quotaRatio =
+    rateLimit && rateLimit.limit > 0
+      ? Math.max(0, Math.min(1, rateLimit.remaining / rateLimit.limit))
+      : 0;
+  const quotaPercent = Math.round(quotaRatio * 100);
+  const isQuotaLow = Boolean(rateLimit && rateLimit.limit > 0 && quotaRatio <= 0.1);
+  const displayName = formatDisplayName(user);
+  const handle = user?.username ? formatHandle(user.username) : null;
+  const showHandle = Boolean(handle && handle !== `@${displayName}`);
 
   return (
     <main class="popup">
       <header class="popup-header">
-        <h1 class="popup-title">Google to MDBList</h1>
+        <div class="popup-brand">
+          <MdblistLogo size={20} className="popup-brand-logo" />
+          <h1 class="popup-title">MDBList</h1>
+        </div>
         {authStatus?.state === 'signed_in' ? (
-          <span class="popup-badge">Connected to MDBList</span>
+          <span class="popup-status-pill">Connected</span>
         ) : null}
       </header>
 
@@ -315,44 +401,73 @@ export function App() {
         ) : null}
 
         {authStatus === null ? (
-          <p class="popup-copy">Checking account status...</p>
+          <div class="popup-card">
+            <p class="popup-copy">Checking account status...</p>
+          </div>
         ) : authStatus.state === 'signed_in' ? (
           <div class="popup-stack">
-            <dl class="account-grid">
-              <div class="account-row">
-                <dt>Account</dt>
-                <dd>{user?.username ?? 'MDBList user'}</dd>
-              </div>
-              {user?.plan ? (
-                <div class="account-row">
-                  <dt>Plan</dt>
-                  <dd>{user.plan}</dd>
+            <div class="popup-card account-card">
+              <div class="profile-row">
+                <div class="profile-avatar" aria-hidden="true">
+                  {avatarUrl && !avatarFailed ? (
+                    <img
+                      src={avatarUrl}
+                      alt=""
+                      class="profile-avatar-img"
+                      onError={() => setAvatarFailed(true)}
+                    />
+                  ) : (
+                    <span>{getInitials(displayName)}</span>
+                  )}
                 </div>
-              ) : null}
-              <div class="account-row">
-                <dt>Daily quota</dt>
-                <dd>
-                  {rateLimit
-                    ? `${rateLimit.remaining.toLocaleString()} / ${rateLimit.limit.toLocaleString()} remaining`
-                    : 'Not loaded yet'}
-                </dd>
-              </div>
-              {rateLimit?.resetAt ? (
-                <div class="account-row">
-                  <dt>Resets</dt>
-                  <dd>{formatResetTime(rateLimit.resetAt)}</dd>
+                <div class="profile-info">
+                  <p class="profile-name">{displayName}</p>
+                  {showHandle ? <p class="profile-handle">{handle}</p> : null}
                 </div>
-              ) : null}
-            </dl>
+                {user?.plan ? (
+                  <span class="plan-badge">{formatPlanLabel(user.plan)}</span>
+                ) : null}
+              </div>
+
+              <div class="quota-block">
+                <div class="quota-header">
+                  <span class="quota-label">Daily requests</span>
+                  <span class="quota-value">
+                    {rateLimit
+                      ? `${rateLimit.remaining.toLocaleString()} / ${rateLimit.limit.toLocaleString()} left`
+                      : 'Not loaded'}
+                  </span>
+                </div>
+                {rateLimit && rateLimit.limit > 0 ? (
+                  <div
+                    class="quota-track"
+                    role="progressbar"
+                    aria-label="Daily API requests remaining"
+                    aria-valuemin={0}
+                    aria-valuemax={rateLimit.limit}
+                    aria-valuenow={rateLimit.remaining}
+                  >
+                    <div
+                      class={isQuotaLow ? 'quota-fill quota-fill-low' : 'quota-fill'}
+                      style={{ width: `${quotaPercent}%` }}
+                    />
+                  </div>
+                ) : null}
+                {rateLimit?.resetAt ? (
+                  <p class="quota-reset">Resets {formatResetTime(rateLimit.resetAt)}</p>
+                ) : null}
+              </div>
+            </div>
 
             <div class="popup-actions">
               <a
-                class="btn btn-primary"
+                class="btn btn-tonal"
                 href={getMdblistWatchlistUrl(user?.username)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Open watchlist
+                <span>Open watchlist</span>
+                <ExternalLinkIcon />
               </a>
               <div class="popup-action-row">
                 <button
@@ -375,7 +490,7 @@ export function App() {
             </div>
           </div>
         ) : deviceFlow.status === 'authorizing' ? (
-          <div class="popup-stack">
+          <div class="popup-card popup-stack">
             <p class="popup-copy">
               Open MDBList and enter this code to connect your account.
             </p>
@@ -401,7 +516,8 @@ export function App() {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Open MDBList verification page
+                <span>Open verification page</span>
+                <ExternalLinkIcon />
               </a>
               <button
                 type="button"
@@ -414,14 +530,14 @@ export function App() {
             </div>
           </div>
         ) : (
-          <div class="popup-stack">
+          <div class="popup-card popup-stack">
             <p class="popup-copy">
-              Connect your MDBList account to add movies and TV shows directly
+              Connect your MDBList account to save movies and TV shows directly
               from Google Search.
             </p>
             <p class="popup-meta">
-              This extension talks directly to MDBList with your own account. It
-              requests watchlist and profile access.
+              Connects directly to MDBList with your own account. Requests
+              watchlist and profile access.
             </p>
 
             {isAnyClientUnconfigured ? (
@@ -462,32 +578,35 @@ export function App() {
         )}
       </section>
 
-      <section class="popup-settings" aria-labelledby={settingsHeadingId}>
-        <h2 id={settingsHeadingId} class="popup-section-title">
+      <section class="popup-card popup-settings" aria-labelledby={settingsHeadingId}>
+        <h2 id={settingsHeadingId} class="sr-only">
           Settings
         </h2>
         <div class="popup-setting-row">
-          <input
-            id={lazyToggleId}
-            type="checkbox"
-            class="popup-checkbox"
-            checked={settings.lazyLookup}
-            disabled={savingSettings}
-            aria-describedby={lazyDescId}
-            onChange={(event) => {
-              void handleToggleLazyLookup(
-                (event.currentTarget as HTMLInputElement).checked,
-              );
-            }}
-          />
           <div class="popup-setting-text">
             <label htmlFor={lazyToggleId} class="popup-setting-label">
-              Check MDBList only when clicked
+              Check only when clicked
             </label>
             <p id={lazyDescId} class="popup-setting-desc">
-              Stops automatic lookups while browsing Google.
+              Stops automatic lookups on Google.
             </p>
           </div>
+          <label class="switch">
+            <input
+              id={lazyToggleId}
+              type="checkbox"
+              class="switch-input"
+              checked={settings.lazyLookup}
+              disabled={savingSettings}
+              aria-describedby={lazyDescId}
+              onChange={(event) => {
+                void handleToggleLazyLookup(
+                  (event.currentTarget as HTMLInputElement).checked,
+                );
+              }}
+            />
+            <span class="switch-track" aria-hidden="true" />
+          </label>
         </div>
       </section>
     </main>

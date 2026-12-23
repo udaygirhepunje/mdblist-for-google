@@ -82,6 +82,22 @@ export function parseUserRateLimit(payload: unknown): RateLimitSnapshot | null {
   };
 }
 
+function toSafeAvatarUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') {
+    return undefined;
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function parseUserResponse(
   payload: unknown,
   fallbackRateLimit?: RateLimitSnapshot | null,
@@ -91,12 +107,18 @@ export function parseUserResponse(
   }
 
   const record = payload as Record<string, unknown>;
-  const username =
+  const rawUsername =
     typeof record.username === 'string' && record.username.trim().length > 0
       ? record.username.trim()
-      : typeof record.name === 'string' && record.name.trim().length > 0
-        ? record.name.trim()
-        : 'MDBList user';
+      : undefined;
+  const rawName =
+    typeof record.name === 'string' && record.name.trim().length > 0
+      ? record.name.trim()
+      : undefined;
+  const username = rawUsername ?? rawName ?? 'MDBList user';
+  const displayName =
+    rawName && rawName !== username ? rawName : undefined;
+  const avatarUrl = toSafeAvatarUrl(record.avatar_url);
 
   let plan: string | undefined;
   if (typeof record.plan === 'string' && record.plan.trim().length > 0) {
@@ -111,6 +133,8 @@ export function parseUserResponse(
 
   return {
     username,
+    ...(displayName ? { displayName } : {}),
+    ...(avatarUrl ? { avatarUrl } : {}),
     ...(plan ? { plan } : {}),
     ...(rateLimit ? { rateLimit } : {}),
   };
