@@ -1,0 +1,93 @@
+export const FIREFOX_GECKO_ID = 'google-to-mdblist@uday_699.addons';
+
+/**
+ * Explicit regional Google Search hostnames.
+ * Chrome and Firefox MV3 match patterns do not allow wildcard TLDs (e.g. `google.*`),
+ * so both manifest `host_permissions` and content script `matches` share this list.
+ */
+export const GOOGLE_SEARCH_HOSTS = [
+  'www.google.com',
+  'www.google.ad',
+  'www.google.ae',
+  'www.google.at',
+  'www.google.be',
+  'www.google.bg',
+  'www.google.ca',
+  'www.google.ch',
+  'www.google.cl',
+  'www.google.cn',
+  'www.google.co.cr',
+  'www.google.co.id',
+  'www.google.co.il',
+  'www.google.co.in',
+  'www.google.co.jp',
+  'www.google.co.ke',
+  'www.google.co.kr',
+  'www.google.co.nz',
+  'www.google.co.th',
+  'www.google.co.uk',
+  'www.google.co.ve',
+  'www.google.co.za',
+  'www.google.com.ar',
+  'www.google.com.au',
+  'www.google.com.bd',
+  'www.google.com.bo',
+  'www.google.com.br',
+  'www.google.com.co',
+  'www.google.com.ec',
+  'www.google.com.eg',
+  'www.google.com.hk',
+  'www.google.com.mx',
+  'www.google.com.my',
+  'www.google.com.ng',
+  'www.google.com.pe',
+  'www.google.com.ph',
+  'www.google.com.pk',
+  'www.google.com.sa',
+  'www.google.com.sg',
+  'www.google.com.tr',
+  'www.google.com.tw',
+  'www.google.com.ua',
+  'www.google.com.uy',
+  'www.google.com.vn',
+  'www.google.cz',
+  'www.google.de',
+  'www.google.dk',
+  'www.google.ee',
+  'www.google.es',
+  'www.google.fi',
+  'www.google.fr',
+  'www.google.gr',
+  'www.google.hr',
+  'www.google.hu',
+  'www.google.ie',
+  'www.google.is',
+  'www.google.it',
+  'www.google.lt',
+  'www.google.lu',
+  'www.google.lv',
+  'www.google.nl',
+  'www.google.no',
+  'www.google.pl',
+  'www.google.pt',
+  'www.google.ro',
+  'www.google.rs',
+  'www.google.ru',
+  'www.google.se',
+  'www.google.si',
+  'www.google.sk',
+] as const;
+
+export const GOOGLE_SEARCH_MATCH_PATTERNS = GOOGLE_SEARCH_HOSTS.map(
+  (host) => `https://${host}/search*`,
+);
+
+export const MDBLIST_HOST_PERMISSIONS = [
+  'https://api.mdblist.com/*',
+  'https://mdblist.com/*',
+] as const;
+
+export const EXTENSION_HOST_PERMISSIONS = [
+  ...GOOGLE_SEARCH_MATCH_PATTERNS,
+  ...MDBLIST_HOST_PERMISSIONS,
+] as const;
