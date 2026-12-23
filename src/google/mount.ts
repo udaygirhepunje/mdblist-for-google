@@ -1,6 +1,6 @@
 import type { MediaDetectionResult, MediaIdentity, MountAnchor, MountedCardHandle } from './types';
 
-export const SHADOW_HOST_ATTRIBUTE = 'data-google-to-mdblist-host';
+export const SHADOW_HOST_ATTRIBUTE = 'data-mdblist-for-google-host';
 export const CARD_CONTAINER_ATTRIBUTE = 'data-mdblist-card-root';
 
 const handlesByDocument = new WeakMap<Document, MountedCardHandle>();
@@ -265,7 +265,7 @@ function renderDefaultPlaceholder(container: HTMLElement): void {
 
 /**
  * Idempotently mounts or repositions the single Shadow DOM card host at `media.mountAnchor`.
- * Guarantees at most one `[data-google-to-mdblist-host]` element exists in `doc`.
+ * Guarantees at most one `[data-mdblist-for-google-host]` element exists in `doc`.
  */
 export function mountCard(
   media: MediaDetectionResult,

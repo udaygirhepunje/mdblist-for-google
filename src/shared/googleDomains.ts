@@ -1,4 +1,4 @@
-export const FIREFOX_GECKO_ID = 'google-to-mdblist@uday_699.addons';
+export const FIREFOX_GECKO_ID = 'mdblist-for-google@uday_699.addons';
 
 /**
  * Explicit regional Google Search hostnames.

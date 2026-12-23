@@ -22,7 +22,7 @@ import { isExtensionMessage } from '../messages';
 
 describe('extension scaffold contracts', () => {
   it('uses explicit Google Search and MDBList host permissions without <all_urls>', () => {
-    expect(FIREFOX_GECKO_ID).toBe('google-to-mdblist@uday_699.addons');
+    expect(FIREFOX_GECKO_ID).toBe('mdblist-for-google@uday_699.addons');
 
     expect(EXTENSION_HOST_PERMISSIONS).not.toContain('<all_urls>');
     expect(EXTENSION_HOST_PERMISSIONS).not.toContain('*://*/*');

@@ -44,7 +44,7 @@ def summarize(value, depth=0):
 
 def fetch(label, path, params=None, raw_first_item=False):
     query = dict(params or {})
-    headers = {"User-Agent": "google-to-mdblist-probe/0.2", "Accept": "application/json"}
+    headers = {"User-Agent": "mdblist-for-google-probe/0.2", "Accept": "application/json"}
     if bearer:
         headers["Authorization"] = f"Bearer {bearer}"
     else:
