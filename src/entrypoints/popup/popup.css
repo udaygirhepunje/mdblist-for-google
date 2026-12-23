@@ -3,11 +3,15 @@
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  min-width: 280px;
+  width: 320px;
   background: #ffffff;
-  color: #1f2937;
+  color: #18181b;
 }
 
 .popup {
@@ -15,35 +19,188 @@ body {
 }
 
 .popup-header {
-  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
 .popup-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.3;
 }
 
-.popup-copy {
-  margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: #4b5563;
+.popup-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 500;
 }
 
-.popup-status {
+.popup-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.popup-copy {
   margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #3f3f46;
+}
+
+.popup-meta {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #52525b;
+}
+
+.popup-alert {
+  margin: 0 0 12px;
   padding: 8px 10px;
   border-radius: 6px;
-  background: #f3f4f6;
-  font-size: 13px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 12px;
   line-height: 1.4;
 }
 
-.popup-status-error {
+.popup-stack .popup-alert {
+  margin-bottom: 0;
+}
+
+.popup-alert-error {
   background: #fef2f2;
   color: #991b1b;
+}
+
+.account-grid {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: #fafafa;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.account-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.account-row dt {
+  color: #71717a;
+  font-weight: 500;
+}
+
+.account-row dd {
+  margin: 0;
+  color: #18181b;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-word;
+}
+
+.device-code-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  background: #fafafa;
+}
+
+.device-code-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.popup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.popup-action-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.btn:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #1e40af;
+}
+
+.btn-secondary {
+  background: #ffffff;
+  border-color: #d4d4d8;
+  color: #18181b;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #f4f4f5;
+}
+
+.btn-inline {
+  width: auto;
+  flex-shrink: 0;
+  padding: 5px 10px;
+  background: #ffffff;
+  border-color: #d4d4d8;
+  color: #18181b;
+  font-size: 12px;
+}
+
+.btn-inline:hover:not(:disabled) {
+  background: #f4f4f5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -52,17 +209,60 @@ body {
     color: #f4f4f5;
   }
 
+  .popup-badge {
+    background: #14532d;
+    color: #bbf7d0;
+  }
+
   .popup-copy {
+    color: #d4d4d8;
+  }
+
+  .popup-meta {
     color: #a1a1aa;
   }
 
-  .popup-status {
-    background: #27272a;
-    color: #e4e4e7;
+  .popup-alert {
+    background: #451a03;
+    color: #fde68a;
   }
 
-  .popup-status-error {
+  .popup-alert-error {
     background: #450a0a;
     color: #fecaca;
+  }
+
+  .account-grid,
+  .device-code-box {
+    background: #27272a;
+    border-color: #3f3f46;
+  }
+
+  .account-row dt {
+    color: #a1a1aa;
+  }
+
+  .account-row dd {
+    color: #f4f4f5;
+  }
+
+  .btn-primary {
+    background: #2563eb;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background: #1d4ed8;
+  }
+
+  .btn-secondary,
+  .btn-inline {
+    background: #27272a;
+    border-color: #3f3f46;
+    color: #f4f4f5;
+  }
+
+  .btn-secondary:hover:not(:disabled),
+  .btn-inline:hover:not(:disabled) {
+    background: #3f3f46;
   }
 }

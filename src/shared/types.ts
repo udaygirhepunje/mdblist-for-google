@@ -26,6 +26,41 @@ export interface UserSummary {
   rateLimit?: RateLimitSnapshot;
 }
 
+export type AuthFlowKind = 'pkce' | 'device_code';
+
+export type AuthErrorCode =
+  | 'unconfigured'
+  | 'state_mismatch'
+  | 'access_denied'
+  | 'expired_token'
+  | 'invalid_grant'
+  | 'cancelled'
+  | 'network'
+  | 'oauth_error'
+  | 'signed_out';
+
+export interface AuthErrorPayload {
+  code: AuthErrorCode;
+  message: string;
+}
+
+export type DeviceCodeState =
+  | { status: 'idle' }
+  | {
+      status: 'authorizing';
+      userCode: string;
+      verificationUri: string;
+      verificationUriComplete?: string;
+      expiresAt: number;
+      intervalSeconds: number;
+      message?: string;
+    }
+  | {
+      status: 'error';
+      code: AuthErrorCode;
+      message: string;
+    };
+
 export type AuthStatus =
-  | { state: 'signed_out' }
-  | { state: 'signed_in'; user?: UserSummary };
+  | { state: 'signed_out'; clientConfigured?: boolean }
+  | { state: 'signed_in'; user?: UserSummary; clientConfigured?: boolean };

@@ -1,0 +1,590 @@
+import { describe, expect, it, vi } from 'vitest';
+import { isExtensionMessage } from '../../shared/messages';
+import { createDeviceCodeAdapter } from '../adapters/deviceCodeAdapter';
+import { createPkceAdapter } from '../adapters/pkceAdapter';
+import {
+  MDBLIST_AUTHORIZE_URL,
+  MDBLIST_DEVICE_AUTH_URL,
+  MDBLIST_OAUTH_SCOPE,
+  MDBLIST_REVOKE_TOKEN_URL,
+  MDBLIST_TOKEN_URL,
+  MDBLIST_USER_URL,
+  STORAGE_KEYS,
+  TOKEN_REFRESH_BUFFER_MS,
+} from '../config';
+import {
+  buildAuthorizationUrl,
+  createPkcePair,
+  deriveCodeChallenge,
+  parseAuthorizationCallback,
+} from '../pkce';
+import { parseRateLimitHeaders, parseUserResponse } from '../rateLimit';
+import { createAuthService } from '../service';
+import { getStoredRateLimit, getStoredTokens, setStoredTokens } from '../storage';
+import type { IdentityLike, StorageAreaLike } from '../types';
+
+function createMemoryStorage(
+  initial: Record<string, unknown> = {},
+): StorageAreaLike & { dump(): Record<string, unknown> } {
+  const data = new Map<string, unknown>(Object.entries(initial));
+
+  return {
+    async get(keys) {
+      if (keys === null || keys === undefined) {
+        return Object.fromEntries(data.entries());
+      }
+      if (typeof keys === 'string') {
+        return data.has(keys) ? { [keys]: data.get(keys) } : {};
+      }
+      if (Array.isArray(keys)) {
+        const result: Record<string, unknown> = {};
+        for (const key of keys) {
+          if (data.has(key)) {
+            result[key] = data.get(key);
+          }
+        }
+        return result;
+      }
+      const result: Record<string, unknown> = {};
+      for (const [key, fallback] of Object.entries(keys)) {
+        result[key] = data.has(key) ? data.get(key) : fallback;
+      }
+      return result;
+    },
+    async set(items) {
+      for (const [key, value] of Object.entries(items)) {
+        data.set(key, value);
+      }
+    },
+    async remove(keys) {
+      const list = Array.isArray(keys) ? keys : [keys];
+      for (const key of list) {
+        data.delete(key);
+      }
+    },
+    dump() {
+      return Object.fromEntries(data.entries());
+    },
+  };
+}
+
+function createFakeIdentity(
+  callbackFactory: (authUrl: string) => string | undefined | Promise<string | undefined>,
+  redirectUri = 'https://ext-id.chromiumapp.org/callback',
+): IdentityLike {
+  return {
+    getRedirectURL: () => redirectUri,
+    async launchWebAuthFlow({ url }) {
+      return callbackFactory(url);
+    },
+  };
+}
+
+function jsonResponse(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json',
+      ...headers,
+    },
+  });
+}
+
+describe('MDBList OAuth PKCE contracts', () => {
+  it('uses required trailing slashes and scope=write', async () => {
+    expect(MDBLIST_AUTHORIZE_URL).toBe('https://mdblist.com/oauth/authorize/');
+    expect(MDBLIST_TOKEN_URL).toBe('https://api.mdblist.com/oauth/token/');
+    expect(MDBLIST_DEVICE_AUTH_URL).toBe(
+      'https://api.mdblist.com/oauth/device-authorization/',
+    );
+    expect(MDBLIST_REVOKE_TOKEN_URL).toBe(
+      'https://api.mdblist.com/oauth/revoke_token/',
+    );
+    expect(MDBLIST_OAUTH_SCOPE).toBe('write');
+
+    const pair = await createPkcePair();
+    expect(pair.method).toBe('S256');
+    expect(pair.verifier).not.toMatch(/[+/=]/);
+    expect(pair.challenge).not.toMatch(/[+/=]/);
+    expect(pair.challenge).toBe(await deriveCodeChallenge(pair.verifier));
+    expect(pair.state.length).toBeGreaterThanOrEqual(43);
+
+    const authUrl = new URL(
+      buildAuthorizationUrl({
+        clientId: 'client-123',
+        redirectUri: 'https://ext-id.chromiumapp.org/callback',
+        codeChallenge: pair.challenge,
+        state: pair.state,
+      }),
+    );
+
+    expect(`${authUrl.origin}${authUrl.pathname}`).toBe(MDBLIST_AUTHORIZE_URL);
+    expect(authUrl.searchParams.get('response_type')).toBe('code');
+    expect(authUrl.searchParams.get('client_id')).toBe('client-123');
+    expect(authUrl.searchParams.get('scope')).toBe('write');
+    expect(authUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authUrl.searchParams.get('code_challenge')).toBe(pair.challenge);
+    expect(authUrl.searchParams.get('state')).toBe(pair.state);
+    expect(authUrl.searchParams.has('client_secret')).toBe(false);
+  });
+
+  it('rejects callback state mismatches', () => {
+    expect(() =>
+      parseAuthorizationCallback(
+        'https://ext-id.chromiumapp.org/callback?code=abc&state=wrong-state',
+        'expected-state',
+      ),
+    ).toThrow(/state did not match/i);
+
+    const parsed = parseAuthorizationCallback(
+      'https://ext-id.chromiumapp.org/callback?code=abc&state=expected-state',
+      'expected-state',
+    );
+    expect(parsed).toEqual({ code: 'abc', state: 'expected-state' });
+  });
+
+  it('exchanges PKCE code without client_secret and stores tokens and /user quota', async () => {
+    const storage = createMemoryStorage();
+    let capturedAuthUrl = '';
+    const identity = createFakeIdentity((url) => {
+      capturedAuthUrl = url;
+      const state = new URL(url).searchParams.get('state') ?? '';
+      return `https://ext-id.chromiumapp.org/callback?code=auth-code-1&state=${encodeURIComponent(state)}`;
+    });
+
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MDBLIST_TOKEN_URL) {
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        expect(params.get('grant_type')).toBe('authorization_code');
+        expect(params.get('client_id')).toBe('test-client');
+        expect(params.get('code')).toBe('auth-code-1');
+        expect(params.get('code_verifier')).toBeTruthy();
+        expect(params.has('client_secret')).toBe(false);
+        return jsonResponse({
+          access_token: 'access-1',
+          refresh_token: 'refresh-1',
+          expires_in: 2592000,
+          scope: 'write',
+          token_type: 'Bearer',
+        });
+      }
+      if (url === MDBLIST_USER_URL) {
+        expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer access-1');
+        return jsonResponse({
+          username: 'alex',
+          plan: 'Supporter',
+          rate_limit: 10000,
+          rate_limit_remaining: 9998,
+          rate_limit_reset: '2026-12-24T00:00:00.000Z',
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    const service = createAuthService({
+      storage,
+      identity,
+      fetchFn,
+      now: () => nowMs,
+      clientId: 'test-client',
+      pkceAdapter: createPkceAdapter(),
+    });
+
+    const status = await service.signInWithPkce();
+
+    expect(capturedAuthUrl).toContain(MDBLIST_AUTHORIZE_URL);
+    expect(status).toEqual({
+      state: 'signed_in',
+      clientConfigured: true,
+      user: {
+        username: 'alex',
+        plan: 'Supporter',
+        rateLimit: {
+          limit: 10000,
+          remaining: 9998,
+          resetAt: '2026-12-24T00:00:00.000Z',
+        },
+      },
+    });
+
+    const stored = await getStoredTokens(storage);
+    expect(stored?.accessToken).toBe('access-1');
+    expect(stored?.refreshToken).toBe('refresh-1');
+    expect(stored?.expiresAt).toBe(nowMs + 2592000 * 1000);
+  });
+
+  it('rejects sign-in cleanly when VITE_MDBLIST_CLIENT_ID is unconfigured', async () => {
+    const service = createAuthService({
+      storage: createMemoryStorage(),
+      identity: createFakeIdentity(() => undefined),
+      fetchFn: vi.fn(),
+      clientId: null,
+    });
+
+    expect(await service.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: false,
+    });
+    await expect(service.signInWithPkce()).rejects.toMatchObject({
+      code: 'unconfigured',
+    });
+  });
+});
+
+describe('MDBList Device Code adapter contracts', () => {
+  it('handles authorization_pending, slow_down (+5s), and success without client_secret', async () => {
+    const sleepCalls: number[] = [];
+    const seenIntervals: number[] = [];
+    let pollAttempt = 0;
+
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MDBLIST_DEVICE_AUTH_URL) {
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        expect(params.get('client_id')).toBe('device-client');
+        expect(params.get('scope')).toBe('write');
+        expect(params.has('client_secret')).toBe(false);
+        return jsonResponse({
+          device_code: 'dev-code-1',
+          user_code: 'ABCD-1234',
+          verification_uri: 'https://mdblist.com/oauth/device/',
+          verification_uri_complete: 'https://mdblist.com/oauth/device/?code=ABCD-1234',
+          expires_in: 600,
+          interval: 5,
+        });
+      }
+
+      if (url === MDBLIST_TOKEN_URL) {
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        expect(params.get('grant_type')).toBe(
+          'urn:ietf:params:oauth:grant-type:device_code',
+        );
+        expect(params.get('client_id')).toBe('device-client');
+        expect(params.get('device_code')).toBe('dev-code-1');
+        expect(params.has('client_secret')).toBe(false);
+
+        pollAttempt += 1;
+        if (pollAttempt === 1) {
+          return jsonResponse({ error: 'authorization_pending' }, 400);
+        }
+        if (pollAttempt === 2) {
+          return jsonResponse({ error: 'slow_down' }, 400);
+        }
+        return jsonResponse({
+          access_token: 'device-access',
+          refresh_token: 'device-refresh',
+          expires_in: 2592000,
+        });
+      }
+
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const adapter = createDeviceCodeAdapter();
+    const token = await adapter.signIn({
+      clientId: 'device-client',
+      fetchFn,
+      identity: createFakeIdentity(() => undefined),
+      now: () => 1_000,
+      sleep: async (ms) => {
+        sleepCalls.push(ms);
+      },
+      onDeviceStateChange: (state) => {
+        if (state.status === 'authorizing') {
+          seenIntervals.push(state.intervalSeconds);
+        }
+      },
+    });
+
+    expect(token.access_token).toBe('device-access');
+    expect(sleepCalls).toEqual([5000, 5000, 10000]);
+    expect(seenIntervals).toContain(10);
+  });
+
+  it('throws typed errors for access_denied, expired_token, and cancellation', async () => {
+    const adapter = createDeviceCodeAdapter();
+    const baseAuth = {
+      deviceCode: 'dev-code',
+      userCode: 'WXYZ-9999',
+      verificationUri: 'https://mdblist.com/oauth/device/',
+      expiresAt: 100_000,
+      intervalSeconds: 5,
+    };
+
+    await expect(
+      adapter.pollForToken({
+        clientId: 'c',
+        fetchFn: vi.fn(async () => jsonResponse({ error: 'access_denied' }, 400)),
+        now: () => 1_000,
+        sleep: async () => {},
+        authorization: baseAuth,
+      }),
+    ).rejects.toMatchObject({ code: 'access_denied' });
+
+    await expect(
+      adapter.pollForToken({
+        clientId: 'c',
+        fetchFn: vi.fn(async () => jsonResponse({ error: 'expired_token' }, 400)),
+        now: () => 1_000,
+        sleep: async () => {},
+        authorization: baseAuth,
+      }),
+    ).rejects.toMatchObject({ code: 'expired_token' });
+
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      adapter.pollForToken({
+        clientId: 'c',
+        fetchFn: vi.fn(),
+        now: () => 1_000,
+        sleep: async () => {},
+        authorization: baseAuth,
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ code: 'cancelled' });
+  });
+});
+
+describe('single-flight token refresh, 401 retry, rate limits, and sign-out', () => {
+  it('deduplicates concurrent refreshes when token is expiring within 5 minutes', async () => {
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    const storage = createMemoryStorage();
+    await setStoredTokens(storage, {
+      accessToken: 'expiring-token',
+      refreshToken: 'refresh-old',
+      expiresAt: nowMs + TOKEN_REFRESH_BUFFER_MS - 1_000,
+    });
+
+    let refreshCount = 0;
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MDBLIST_TOKEN_URL) {
+        refreshCount += 1;
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        const params = new URLSearchParams(String(init?.body ?? ''));
+        expect(params.get('grant_type')).toBe('refresh_token');
+        expect(params.get('refresh_token')).toBe('refresh-old');
+        expect(params.has('client_secret')).toBe(false);
+        return jsonResponse({
+          access_token: 'fresh-token',
+          refresh_token: 'refresh-new',
+          expires_in: 2592000,
+        });
+      }
+
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer fresh-token');
+      return jsonResponse(
+        { ok: true },
+        200,
+        {
+          'X-RateLimit-Limit': '1000',
+          'X-RateLimit-Remaining': '995',
+          'X-RateLimit-Reset': String(Math.floor(nowMs / 1000) + 3600),
+        },
+      );
+    });
+
+    const service = createAuthService({
+      storage,
+      identity: createFakeIdentity(() => undefined),
+      fetchFn,
+      now: () => nowMs,
+      clientId: 'test-client',
+    });
+
+    const [r1, r2, r3] = await Promise.all([
+      service.authenticatedFetch('https://api.mdblist.com/sync/last_activities'),
+      service.authenticatedFetch('https://api.mdblist.com/search/any?query=dune'),
+      service.authenticatedFetch('https://api.mdblist.com/watchlist/items'),
+    ]);
+
+    expect(refreshCount).toBe(1);
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(200);
+
+    const rateLimit = await getStoredRateLimit(storage);
+    expect(rateLimit?.limit).toBe(1000);
+    expect(rateLimit?.remaining).toBe(995);
+    expect(rateLimit?.resetAt).toBeTruthy();
+  });
+
+  it('retries once on 401 after a successful refresh', async () => {
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    const storage = createMemoryStorage();
+    await setStoredTokens(storage, {
+      accessToken: 'stale-token',
+      refreshToken: 'refresh-1',
+      expiresAt: nowMs + 60 * 60 * 1000,
+    });
+
+    let apiCalls = 0;
+    let refreshCalls = 0;
+
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url === MDBLIST_TOKEN_URL) {
+        refreshCalls += 1;
+        return jsonResponse({
+          access_token: 'new-token',
+          refresh_token: 'refresh-2',
+          expires_in: 2592000,
+        });
+      }
+
+      apiCalls += 1;
+      const auth = new Headers(init?.headers).get('Authorization');
+      if (auth === 'Bearer stale-token') {
+        return jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      return jsonResponse({ watchlisted_at: '2026-12-23T00:00:00Z' }, 200);
+    });
+
+    const service = createAuthService({
+      storage,
+      identity: createFakeIdentity(() => undefined),
+      fetchFn,
+      now: () => nowMs,
+      clientId: 'test-client',
+    });
+
+    const response = await service.authenticatedFetch(
+      'https://api.mdblist.com/sync/last_activities',
+    );
+
+    expect(response.status).toBe(200);
+    expect(refreshCalls).toBe(1);
+    expect(apiCalls).toBe(2);
+    expect((await getStoredTokens(storage))?.accessToken).toBe('new-token');
+  });
+
+  it('clears tokens and transitions to signed_out when refresh fails on 401', async () => {
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    const storage = createMemoryStorage({
+      mdblist_watchlist_ids: { movies: [1] },
+      mdblist_cache_imdb_tt1: { title: 'Dune' },
+    });
+    await setStoredTokens(storage, {
+      accessToken: 'stale-token',
+      refreshToken: 'revoked-refresh',
+      expiresAt: nowMs + 60 * 60 * 1000,
+    });
+
+    const fetchFn = vi.fn(async (input: string | URL | Request) => {
+      if (String(input) === MDBLIST_TOKEN_URL) {
+        return jsonResponse({ error: 'invalid_grant' }, 400);
+      }
+      return jsonResponse({ error: 'Unauthorized' }, 401);
+    });
+
+    const service = createAuthService({
+      storage,
+      identity: createFakeIdentity(() => undefined),
+      fetchFn,
+      now: () => nowMs,
+      clientId: 'test-client',
+    });
+
+    const response = await service.authenticatedFetch(
+      'https://api.mdblist.com/sync/last_activities',
+    );
+
+    expect(response.status).toBe(401);
+    expect(await getStoredTokens(storage)).toBeNull();
+    expect(await service.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: true,
+    });
+    expect(storage.dump()).toEqual({});
+  });
+
+  it('revokes token best-effort and clears tokens, user, and cached keys on sign-out', async () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEYS.tokens]: {
+        accessToken: 'token-to-revoke',
+        refreshToken: 'refresh-to-clear',
+        expiresAt: Date.now() + 60_000,
+      },
+      [STORAGE_KEYS.user]: { username: 'sam' },
+      [STORAGE_KEYS.rateLimit]: { limit: 1000, remaining: 900 },
+      mdblist_watchlist_snapshot: { movies: [123] },
+      mdblist_cache_search_dune: { items: [] },
+      unrelated_setting: true,
+    });
+
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      expect(String(input)).toBe(MDBLIST_REVOKE_TOKEN_URL);
+      const params = new URLSearchParams(String(init?.body ?? ''));
+      expect(params.get('token')).toBe('token-to-revoke');
+      expect(params.get('client_id')).toBe('test-client');
+      // Simulate server error to verify best-effort cleanup still succeeds.
+      return jsonResponse({ error: 'server_error' }, 500);
+    });
+
+    const service = createAuthService({
+      storage,
+      identity: createFakeIdentity(() => undefined),
+      fetchFn,
+      clientId: 'test-client',
+    });
+
+    const status = await service.signOut();
+
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(status).toEqual({ state: 'signed_out', clientConfigured: true });
+    expect(storage.dump()).toEqual({ unrelated_setting: true });
+  });
+
+  it('parses /user JSON-body quota and X-RateLimit-* HTTP headers', () => {
+    const user = parseUserResponse({
+      username: 'pat',
+      is_supporter: false,
+      rate_limit: 1000,
+      rate_limit_remaining: 842,
+      rate_limit_reset: 1798070400,
+    });
+
+    expect(user).toEqual({
+      username: 'pat',
+      plan: 'Free',
+      rateLimit: {
+        limit: 1000,
+        remaining: 842,
+        resetAt: new Date(1798070400 * 1000).toISOString(),
+      },
+    });
+
+    const headers = new Headers({
+      'X-RateLimit-Limit': '1000',
+      'X-RateLimit-Remaining': '841',
+      'X-RateLimit-Reset': '2026-12-24T00:00:00Z',
+    });
+
+    expect(parseRateLimitHeaders(headers)).toEqual({
+      limit: 1000,
+      remaining: 841,
+      resetAt: '2026-12-24T00:00:00.000Z',
+    });
+
+    expect(parseRateLimitHeaders(new Headers())).toBeNull();
+  });
+
+  it('validates all auth runtime message types', () => {
+    for (const type of [
+      'PING',
+      'AUTH_GET_STATUS',
+      'AUTH_SIGN_IN_PKCE',
+      'AUTH_DEVICE_START',
+      'AUTH_DEVICE_STATUS',
+      'AUTH_DEVICE_CANCEL',
+      'AUTH_SIGN_OUT',
+      'AUTH_REFRESH_ACCOUNT',
+    ]) {
+      expect(isExtensionMessage({ type })).toBe(true);
+    }
+    expect(isExtensionMessage({ type: 'AUTH_INVALID' })).toBe(false);
+  });
+});
