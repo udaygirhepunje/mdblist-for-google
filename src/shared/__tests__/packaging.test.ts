@@ -32,6 +32,8 @@ describe('release packaging contracts', () => {
     expect(configSource).toContain('manifestVersion: 3');
     expect(configSource).toContain('FIREFOX_GECKO_ID');
     expect(configSource).toContain("strict_min_version: '140.0'");
+    expect(configSource).toContain('gecko_android');
+    expect(configSource).toContain("strict_min_version: '142.0'");
     expect(configSource).toContain('data_collection_permissions');
     expect(configSource).toContain("required: ['none']");
     expect(configSource).not.toContain('<all_urls>');
