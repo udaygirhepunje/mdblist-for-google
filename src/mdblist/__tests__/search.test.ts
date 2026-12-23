@@ -483,7 +483,15 @@ describe('DisambiguationPicker & WatchlistCard DOM behavior', () => {
     },
   ];
 
-  it('builds safe external MDBList URLs', () => {
+  it('builds safe external MDBList URLs preferring mdblistId', () => {
+    expect(
+      getMdblistItemUrl({
+        mediaType: 'movie',
+        title: 'Kaakan',
+        mdblistId: '2ztcv',
+        imdbId: 'tt4602608',
+      }),
+    ).toBe('https://mdblist.com/movie/2ztcv');
     expect(getMdblistItemUrl(sampleCandidates[0]!)).toBe(
       'https://mdblist.com/movie/tt4398222',
     );
@@ -675,5 +683,33 @@ describe('DisambiguationPicker & WatchlistCard DOM behavior', () => {
     expect(wrongMatchBtn.textContent).toContain('Wrong match?');
     wrongMatchBtn.click();
     expect(onOpenPicker).toHaveBeenCalledWith('wrong_match');
+
+    const cleanCard = mount(
+      h(WatchlistCard, {
+        state: {
+          kind: 'ready',
+          candidate: {
+            mediaType: 'movie',
+            title: 'Kaakan',
+            year: 2015,
+            mdblistId: '2ztcv',
+            imdbId: 'tt4602608',
+            score: 0,
+          },
+        },
+        onToggleWatchlist: vi.fn(),
+        onSignInClick: vi.fn(),
+        onDismissError: vi.fn(),
+        onOpenPicker,
+      }),
+    );
+
+    expect(cleanCard.textContent).toContain('Kaakan (2015)');
+    expect(cleanCard.textContent).not.toContain('Score 0');
+    expect(cleanCard.textContent).not.toContain('tt4602608');
+    const externalLink = cleanCard.querySelector<HTMLAnchorElement>('a.gtm-external-link')!;
+    expect(externalLink).not.toBeNull();
+    expect(externalLink.textContent).toContain('Open on MDBList');
+    expect(externalLink.getAttribute('href')).toBe('https://mdblist.com/movie/2ztcv');
   });
 });

@@ -6,7 +6,15 @@ export const MDBLIST_TOKEN_URL = `${MDBLIST_API_BASE_URL}/oauth/token/`;
 export const MDBLIST_DEVICE_AUTH_URL = `${MDBLIST_API_BASE_URL}/oauth/device-authorization/`;
 export const MDBLIST_REVOKE_TOKEN_URL = `${MDBLIST_API_BASE_URL}/oauth/revoke_token/`;
 export const MDBLIST_USER_URL = `${MDBLIST_API_BASE_URL}/user`;
-export const MDBLIST_WATCHLIST_URL = 'https://mdblist.com/watchlist/';
+export const MDBLIST_WATCHLIST_URL = 'https://mdblist.com/';
+
+export function getMdblistWatchlistUrl(username?: string): string {
+  const cleaned = username?.trim().replace(/^@+/, '');
+  if (!cleaned) {
+    return MDBLIST_WATCHLIST_URL;
+  }
+  return `https://mdblist.com/@${encodeURIComponent(cleaned)}/watchlist`;
+}
 
 export const MDBLIST_OAUTH_SCOPE = 'write';
 export const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;

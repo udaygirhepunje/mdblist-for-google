@@ -1,6 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { MdblistErrorPayload, MediaCandidate } from '../shared/types';
-import { formatCandidateMeta, formatTypeBadge } from './format';
+import {
+  formatCandidateMeta,
+  formatTypeBadge,
+  getMdblistItemUrl,
+} from './format';
+
+export { getMdblistItemUrl };
 
 export interface DisambiguationPickerProps {
   id?: string;
@@ -15,17 +21,6 @@ export interface DisambiguationPickerProps {
   onSelect: (candidate: MediaCandidate) => void;
   onClose: (restoreFocus?: boolean) => void;
   onSignInClick?: () => void;
-}
-
-export function getMdblistItemUrl(candidate: MediaCandidate): string {
-  const segment = candidate.mediaType === 'movie' ? 'movie' : 'show';
-  if (candidate.imdbId) {
-    return `https://mdblist.com/${segment}/${encodeURIComponent(candidate.imdbId)}`;
-  }
-  if (candidate.mdblistId) {
-    return `https://mdblist.com/${segment}/${encodeURIComponent(candidate.mdblistId)}`;
-  }
-  return `https://mdblist.com/?q=${encodeURIComponent(candidate.title)}`;
 }
 
 function isSafePosterUrl(url: string | undefined): url is string {

@@ -6,7 +6,7 @@ import type {
   WatchlistAction,
 } from '../shared/types';
 import { DisambiguationPicker } from './DisambiguationPicker';
-import { formatCandidateMeta, formatTypeBadge } from './format';
+import { formatTypeBadge, getMdblistItemUrl } from './format';
 
 export type PickerOpenMode = 'ambiguous' | 'wrong_match' | 'manual_search';
 
@@ -97,12 +97,30 @@ function CheckIcon() {
   );
 }
 
+function ExternalLinkIcon() {
+  return (
+    <svg
+      class="gtm-icon gtm-icon-sm"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.75"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M9.5 2.5h4v4" />
+      <path d="M13.5 2.5L7.5 8.5" />
+      <path d="M12.5 9.2v3.3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3.3" />
+    </svg>
+  );
+}
+
 function formatCandidateTitle(candidate: MediaCandidate): string {
   return candidate.year ? `${candidate.title} (${candidate.year})` : candidate.title;
 }
 
 function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
-  const meta = formatCandidateMeta(candidate);
   return (
     <>
       <div class="gtm-header">
@@ -110,12 +128,12 @@ function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
         <span class="gtm-badge">{formatTypeBadge(candidate)}</span>
       </div>
       <p class="gtm-media-title">{formatCandidateTitle(candidate)}</p>
-      {meta ? <p class="gtm-meta">{meta}</p> : null}
     </>
   );
 }
 
 interface CandidateFeedbackProps {
+  candidate: MediaCandidate;
   triggerRef: Ref<HTMLButtonElement>;
   showPicker: boolean;
   pickerId: string;
@@ -128,6 +146,7 @@ interface CandidateFeedbackProps {
 }
 
 function CandidateFeedback({
+  candidate,
   triggerRef,
   showPicker,
   pickerId,
@@ -140,20 +159,32 @@ function CandidateFeedback({
 }: CandidateFeedbackProps) {
   return (
     <>
-      {onOpenPicker ? (
-        <button
-          ref={triggerRef}
-          type="button"
-          class="gtm-link-btn"
-          data-gtm-picker-trigger="true"
-          aria-expanded={showPicker}
-          aria-haspopup="dialog"
-          aria-controls={showPicker ? pickerId : undefined}
-          onClick={() => onOpenPicker('wrong_match')}
+      <div class="gtm-footer-row">
+        <a
+          class="gtm-link-btn gtm-external-link"
+          href={getMdblistItemUrl(candidate)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${candidate.title} on MDBList (opens in new tab)`}
         >
-          Wrong match?
-        </button>
-      ) : null}
+          <span>Open on MDBList</span>
+          <ExternalLinkIcon />
+        </a>
+        {onOpenPicker ? (
+          <button
+            ref={triggerRef}
+            type="button"
+            class="gtm-link-btn"
+            data-gtm-picker-trigger="true"
+            aria-expanded={showPicker}
+            aria-haspopup="dialog"
+            aria-controls={showPicker ? pickerId : undefined}
+            onClick={() => onOpenPicker('wrong_match')}
+          >
+            Wrong match?
+          </button>
+        ) : null}
+      </div>
       {inlineError ? (
         <div class="gtm-alert" role="alert" onKeyDown={onAlertKeyDown}>
           <span>{inlineError.message}</span>
@@ -330,6 +361,7 @@ export function WatchlistCard({
             <span>Add to MDBList watchlist</span>
           </button>
           <CandidateFeedback
+            candidate={state.candidate}
             triggerRef={triggerRef}
             showPicker={showPicker}
             pickerId={pickerId}
@@ -362,6 +394,7 @@ export function WatchlistCard({
             </span>
           </button>
           <CandidateFeedback
+            candidate={state.candidate}
             triggerRef={triggerRef}
             showPicker={showPicker}
             pickerId={pickerId}

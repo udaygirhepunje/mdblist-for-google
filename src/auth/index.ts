@@ -75,6 +75,7 @@ export {
   DEFAULT_DEVICE_INTERVAL_SECONDS,
   getClientId,
   getDeviceClientId,
+  getMdblistWatchlistUrl,
   MDBLIST_API_BASE_URL,
   MDBLIST_AUTHORIZE_URL,
   MDBLIST_DEVICE_AUTH_URL,

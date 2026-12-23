@@ -21,33 +21,33 @@ export interface ThemeVars {
 }
 
 export const LIGHT_THEME_VARS: ThemeVars = {
-  '--gtm-bg': '#ffffff',
-  '--gtm-border': '#dadce0',
+  '--gtm-bg': '#f1f3f4',
+  '--gtm-border': '#d2d5d9',
   '--gtm-text': '#202124',
-  '--gtm-muted': '#5f6368',
-  '--gtm-surface-hover': '#f1f3f4',
+  '--gtm-muted': '#4d5156',
+  '--gtm-surface-hover': '#e4e7ea',
   '--gtm-accent': '#1765cc',
   '--gtm-accent-hover': '#1558b0',
   '--gtm-accent-text': '#ffffff',
   '--gtm-focus': '#1765cc',
-  '--gtm-danger': '#c5221f',
+  '--gtm-danger': '#b3261e',
   '--gtm-success': '#137333',
-  '--gtm-shadow': '0 1px 2px rgba(60, 64, 67, 0.1)',
+  '--gtm-shadow': 'none',
 };
 
 export const DARK_THEME_VARS: ThemeVars = {
-  '--gtm-bg': '#202124',
+  '--gtm-bg': '#303134',
   '--gtm-border': '#4e5256',
   '--gtm-text': '#e8eaed',
-  '--gtm-muted': '#b0b5ba',
-  '--gtm-surface-hover': '#303134',
+  '--gtm-muted': '#bdc1c6',
+  '--gtm-surface-hover': '#3c4043',
   '--gtm-accent': '#8ab4f8',
   '--gtm-accent-hover': '#aecbfa',
   '--gtm-accent-text': '#17181b',
   '--gtm-focus': '#aecbfa',
-  '--gtm-danger': '#f28b82',
+  '--gtm-danger': '#f6aea9',
   '--gtm-success': '#81c995',
-  '--gtm-shadow': '0 2px 6px rgba(0, 0, 0, 0.4)',
+  '--gtm-shadow': 'none',
 };
 
 function formatCssVars(vars: ThemeVars): string {
@@ -64,7 +64,7 @@ const CARD_SHELL_STYLES = `
   width: 100%;
   max-width: 100%;
   margin: 0 0 12px 0;
-  font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Google Sans", Roboto, Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   color-scheme: light;
 ${formatCssVars(LIGHT_THEME_VARS)}
 }
@@ -83,9 +83,9 @@ ${formatCssVars(DARK_THEME_VARS)}
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
-  padding: 12px 14px;
-  border: 1px solid var(--gtm-border);
-  border-radius: 12px;
+  padding: 16px;
+  border: none;
+  border-radius: 16px;
   background: var(--gtm-bg);
   color: var(--gtm-text);
   box-shadow: var(--gtm-shadow);

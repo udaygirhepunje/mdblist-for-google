@@ -3,6 +3,7 @@ import { isExtensionMessage } from '../../shared/messages';
 import { createDeviceCodeAdapter } from '../adapters/deviceCodeAdapter';
 import { createPkceAdapter } from '../adapters/pkceAdapter';
 import {
+  getMdblistWatchlistUrl,
   MDBLIST_AUTHORIZE_URL,
   MDBLIST_DEVICE_AUTH_URL,
   MDBLIST_OAUTH_SCOPE,
@@ -189,6 +190,7 @@ describe('MDBList OAuth PKCE contracts', () => {
       fetchFn,
       now: () => nowMs,
       clientId: 'test-client',
+      deviceClientId: null,
       pkceAdapter: createPkceAdapter(),
     });
 
@@ -222,6 +224,7 @@ describe('MDBList OAuth PKCE contracts', () => {
       identity: createFakeIdentity(() => undefined),
       fetchFn: vi.fn(),
       clientId: null,
+      deviceClientId: null,
     });
 
     expect(await service.getStatus()).toEqual({
@@ -536,6 +539,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       fetchFn,
       now: () => nowMs,
       clientId: 'test-client',
+      deviceClientId: null,
     });
 
     const [r1, r2, r3] = await Promise.all([
@@ -592,6 +596,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       fetchFn,
       now: () => nowMs,
       clientId: 'test-client',
+      deviceClientId: null,
     });
 
     const response = await service.authenticatedFetch(
@@ -629,6 +634,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       fetchFn,
       now: () => nowMs,
       clientId: 'test-client',
+      deviceClientId: null,
     });
 
     const response = await service.authenticatedFetch(
@@ -673,6 +679,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       identity: createFakeIdentity(() => undefined),
       fetchFn,
       clientId: 'test-client',
+      deviceClientId: null,
     });
 
     const status = await service.signOut();
@@ -734,5 +741,16 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       expect(isExtensionMessage({ type })).toBe(true);
     }
     expect(isExtensionMessage({ type: 'AUTH_INVALID' })).toBe(false);
+  });
+
+  it('builds user-scoped MDBList watchlist URLs', () => {
+    expect(getMdblistWatchlistUrl('udaygirhepunje41')).toBe(
+      'https://mdblist.com/@udaygirhepunje41/watchlist',
+    );
+    expect(getMdblistWatchlistUrl('@alex')).toBe(
+      'https://mdblist.com/@alex/watchlist',
+    );
+    expect(getMdblistWatchlistUrl('  ')).toBe('https://mdblist.com/');
+    expect(getMdblistWatchlistUrl(undefined)).toBe('https://mdblist.com/');
   });
 });

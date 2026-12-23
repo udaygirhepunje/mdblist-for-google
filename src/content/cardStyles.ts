@@ -10,7 +10,7 @@ export const WATCHLIST_CARD_STYLES = `
 .gtm-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   max-width: 100%;
   overflow-wrap: break-word;
 }
@@ -25,27 +25,28 @@ export const WATCHLIST_CARD_STYLES = `
 
 .gtm-brand {
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--gtm-muted);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--gtm-text);
 }
 
 .gtm-badge {
   flex-shrink: 0;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid var(--gtm-border);
+  background: var(--gtm-surface-hover);
+  border: none;
   font-size: 11px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.3;
   color: var(--gtm-muted);
 }
 
 .gtm-media-title {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  margin: -4px 0 0 0;
+  font-size: 15px;
+  font-weight: 500;
   line-height: 1.3;
   color: var(--gtm-text);
   overflow-wrap: anywhere;
@@ -198,6 +199,11 @@ export const WATCHLIST_CARD_STYLES = `
   height: 14px;
 }
 
+.gtm-icon-sm {
+  width: 12px;
+  height: 12px;
+}
+
 .gtm-spinner {
   flex-shrink: 0;
   width: 14px;
@@ -220,8 +226,18 @@ export const WATCHLIST_CARD_STYLES = `
   border: 0;
 }
 
+.gtm-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
 .gtm-link-btn {
-  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 0;
   border: none;
   background: transparent;
@@ -229,12 +245,21 @@ export const WATCHLIST_CARD_STYLES = `
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
-  text-decoration: underline;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .gtm-link-btn:hover {
   color: var(--gtm-text);
+  text-decoration: underline;
+}
+
+.gtm-external-link {
+  color: var(--gtm-accent);
+}
+
+.gtm-external-link:hover {
+  color: var(--gtm-accent-hover, var(--gtm-accent));
 }
 
 .gtm-link-btn:focus-visible {
@@ -244,7 +269,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-badge-saved {
-  border-color: var(--gtm-success);
+  border: 1px solid var(--gtm-success);
   color: var(--gtm-success);
 }
 
@@ -252,12 +277,13 @@ export const WATCHLIST_CARD_STYLES = `
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-top: 4px;
-  padding: 10px;
-  border: 1px solid var(--gtm-border);
-  border-radius: 10px;
-  background: var(--gtm-bg);
-  box-shadow: var(--gtm-shadow);
+  margin-top: 2px;
+  padding: 12px 0 0 0;
+  border: none;
+  border-top: 1px solid var(--gtm-border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .gtm-picker-header {
@@ -294,18 +320,18 @@ export const WATCHLIST_CARD_STYLES = `
   flex: 1;
   min-width: 0;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--gtm-border);
-  border-radius: 8px;
-  background: var(--gtm-bg);
+  border-radius: 999px;
+  background: transparent;
   color: var(--gtm-text);
   font-family: inherit;
   font-size: 13px;
 }
 
 .gtm-picker-input:focus-visible {
-  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
-  outline-offset: 1px;
+  outline: 1px solid var(--gtm-focus, var(--gtm-accent));
+  outline-offset: 0;
   border-color: var(--gtm-focus, var(--gtm-accent));
 }
 
@@ -328,10 +354,10 @@ export const WATCHLIST_CARD_STYLES = `
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px;
-  border: 1px solid var(--gtm-border);
-  border-radius: 8px;
-  background: var(--gtm-bg);
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
   cursor: pointer;
   transition: background-color 100ms ease, border-color 100ms ease;
 }
@@ -339,7 +365,7 @@ export const WATCHLIST_CARD_STYLES = `
 .gtm-picker-row:hover,
 .gtm-picker-row[data-active="true"] {
   background: var(--gtm-surface-hover);
-  border-color: var(--gtm-focus, var(--gtm-accent));
+  border-color: transparent;
 }
 
 .gtm-picker-row[data-active="true"] {

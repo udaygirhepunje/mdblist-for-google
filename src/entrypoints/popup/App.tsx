@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'preact/hooks';
-import { MDBLIST_WATCHLIST_URL } from '../../auth/config';
+import { getMdblistWatchlistUrl } from '../../auth/config';
 import { browser } from '../../shared/browser';
 import type {
   AuthDeviceCancelResult,
@@ -348,7 +348,7 @@ export function App() {
             <div class="popup-actions">
               <a
                 class="btn btn-primary"
-                href={MDBLIST_WATCHLIST_URL}
+                href={getMdblistWatchlistUrl(user?.username)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
