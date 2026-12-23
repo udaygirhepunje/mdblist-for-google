@@ -428,6 +428,49 @@ function isHorizontalFlexContainer(el: Element): boolean {
   return false;
 }
 
+function hasMultipleGridColumns(template: string | undefined): boolean {
+  if (!template) {
+    return false;
+  }
+  const trimmed = template.trim().toLowerCase();
+  if (!trimmed || trimmed === 'none') {
+    return false;
+  }
+  const repeatMatch = trimmed.match(/repeat\(\s*(\d+)/);
+  if (repeatMatch?.[1] && Number.parseInt(repeatMatch[1], 10) >= 2) {
+    return true;
+  }
+  // Computed `gridTemplateColumns` resolves tracks to space-separated pixel sizes (e.g. "168px 168px").
+  const tracks = trimmed.match(/\S+\([^)]*\)|\S+/g) ?? [];
+  return tracks.length >= 2;
+}
+
+function isMultiColumnRowContainer(el: Element): boolean {
+  if (el.classList.contains('ycw3p')) {
+    return true;
+  }
+  if (isHorizontalFlexContainer(el)) {
+    return true;
+  }
+  const inlineStyle = (el.getAttribute('style') ?? '').toLowerCase();
+  if (/display\s*:\s*(inline-)?grid/.test(inlineStyle)) {
+    const colMatch = inlineStyle.match(/grid-template-columns\s*:\s*([^;]+)/);
+    if (hasMultipleGridColumns(colMatch?.[1])) {
+      return true;
+    }
+  }
+  const win = el.ownerDocument?.defaultView;
+  if (win && typeof win.getComputedStyle === 'function') {
+    const style = win.getComputedStyle(el);
+    if (style.display === 'grid' || style.display === 'inline-grid') {
+      if (hasMultipleGridColumns(style.gridTemplateColumns)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /**
  * When falling back inline (no visible Ratings card), walk out of horizontal
  * flex wrappers around the subtitle/title so the card lands on its own full row
@@ -461,6 +504,12 @@ export function findRatingsAnchorTarget(ratingsCard: Element, container: Element
   let current: Element = ratingsCard;
   while (current.parentElement && current.parentElement !== container) {
     const parent = current.parentElement;
+    // Escape multi-column grid or horizontal flex rows (such as mobile Google's
+    // side-by-side Cast + Ratings `.ycw3p` row) so the card spans full width above both.
+    if (isMultiColumnRowContainer(parent)) {
+      current = parent;
+      continue;
+    }
     // Stop walking up if parent contains multiple distinct fact cards (e.g. a whole knowledge panel container).
     const siblingCards = Array.from(parent.children).filter(
       (child) => isElement(child) && child !== current && isElementVisible(child),

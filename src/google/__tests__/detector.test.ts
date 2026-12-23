@@ -461,7 +461,52 @@ describe('detectGoogleMedia', () => {
       expect(result.year).toBe(2026);
       expect(result.imdbId).toBe('tt21357150');
       expect(result.mountAnchor.placement).toBe('before');
-      expect(result.mountAnchor.target.id).toBe('real-mobile-ratings-wrapper');
+      // Must mount ABOVE the entire side-by-side Cast + Ratings row (`.ycw3p`), never inside it.
+      expect(result.mountAnchor.target.closest('.ycw3p')).toBeNull();
+      expect(
+        result.mountAnchor.target.classList.contains('ycw3p') ||
+          result.mountAnchor.target.querySelector('.ycw3p') !== null,
+      ).toBe(true);
+      expect(
+        result.mountAnchor.target.querySelector('[data-lsid="cast_card"]'),
+      ).not.toBeNull();
+      expect(
+        result.mountAnchor.target.querySelector('#real-mobile-ratings-wrapper'),
+      ).not.toBeNull();
+    });
+
+    it('escapes a multi-column grid or horizontal flex row wrapping Ratings and Cast', () => {
+      document.body.innerHTML = `
+        <div id="cnt">
+          <div id="main" role="main">
+            <div id="search">
+              <div id="rso">
+                <div class="MjjYud">
+                  <div data-attrid="title">Inception</div>
+                  <div data-attrid="subtitle">2010 ‧ Sci-fi/Action ‧ 2h 28m</div>
+                </div>
+                <div id="ratings-cast-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+                  <div data-lsid="cast_card">Cast</div>
+                  <div data-lsid="ratings_card">
+                    <div data-md="17">
+                      <span jsname="BQbCV">Ratings</span>
+                      <a href="https://m.imdb.com/title/tt1375666/">8.8/10 IMDb</a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.imdbId).toBe('tt1375666');
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('ratings-cast-grid');
     });
 
     it('rejects real mobile TV episode inside #rso with U+2027 separator', () => {

@@ -12,6 +12,7 @@ export const WATCHLIST_CARD_STYLES = `
   flex-direction: column;
   gap: 10px;
   max-width: 100%;
+  container-type: inline-size;
   overflow-wrap: break-word;
 }
 
@@ -541,6 +542,16 @@ export const WATCHLIST_CARD_STYLES = `
 @media (max-width: 340px) {
   .gtm-action-row {
     grid-template-columns: 1fr;
+  }
+}
+
+@container (max-width: 310px) {
+  .gtm-action-row {
+    grid-template-columns: 1fr;
+  }
+
+  .gtm-action-row > .gtm-btn {
+    white-space: normal;
   }
 }
 
