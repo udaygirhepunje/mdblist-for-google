@@ -16,7 +16,10 @@ import {
 } from '../google';
 import { browser } from '../shared/browser';
 import { GOOGLE_SEARCH_MATCH_PATTERNS } from '../shared/googleDomains';
-import type { AuthOpenPopupResult } from '../shared/messages';
+import {
+  OPEN_POPUP_FALLBACK_MESSAGE,
+  type AuthOpenPopupResult,
+} from '../shared/messages';
 import {
   DEFAULT_SETTINGS,
   SETTINGS_STORAGE_KEY,
@@ -33,9 +36,6 @@ import type {
 } from '../shared/types';
 
 export { SHADOW_HOST_ATTRIBUTE };
-
-const OPEN_POPUP_FALLBACK =
-  'Click the MDBList for Google icon in your browser toolbar or extensions menu to sign in.';
 
 function toMediaIdentity(handle: MountedCardHandle): MediaIdentity {
   return {
@@ -432,13 +432,13 @@ export default defineContentScript({
           if (!isCurrentRequest(seq, identity) || response?.ok) {
             return;
           }
-          applySignInHint(response?.fallbackMessage ?? OPEN_POPUP_FALLBACK);
+          applySignInHint(response?.fallbackMessage ?? OPEN_POPUP_FALLBACK_MESSAGE);
         })
         .catch(() => {
           if (!isCurrentRequest(seq, identity)) {
             return;
           }
-          applySignInHint(OPEN_POPUP_FALLBACK);
+          applySignInHint(OPEN_POPUP_FALLBACK_MESSAGE);
         });
     };
 

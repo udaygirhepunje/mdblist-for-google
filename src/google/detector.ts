@@ -15,6 +15,7 @@ import {
   isElementVisible,
   isInsideExcludedSection,
   isInsideOrganicResults,
+  isMainBoundary,
   normalizeText,
   queryAllUnique,
 } from './selectors';
@@ -147,6 +148,14 @@ export function detectGoogleMedia(root: Document | Element = document): Detectio
   const factScopes: (Element | null)[] = [header.headerContainer];
   if (rhs && rhs !== header.headerContainer) {
     factScopes.push(rhs);
+  } else if (!rhs && ratingsCard && !ratingsCard.contains(header.titleEl)) {
+    if (ratingsCard !== header.headerContainer) {
+      factScopes.push(ratingsCard);
+    }
+    const panelScope = findMobilePanelScope(header.headerContainer, ratingsCard);
+    if (panelScope && panelScope !== header.headerContainer && panelScope !== ratingsCard) {
+      factScopes.push(panelScope);
+    }
   }
   const facts = collectEntityFacts(factScopes);
   const attrids = collectEntityAttrids(factScopes);
@@ -264,16 +273,7 @@ function findHeaderContainer(
   let current: Element = titleEl;
   while (current.parentElement && current.parentElement !== root) {
     const parent = current.parentElement;
-    if (
-      parent.id === 'rcnt' ||
-      parent.id === 'center_col' ||
-      parent.id === 'main' ||
-      parent.id === 'cnt' ||
-      parent.id === 'search' ||
-      parent.getAttribute('role') === 'main' ||
-      parent.tagName === 'BODY' ||
-      parent.tagName === 'HTML'
-    ) {
+    if (isMainBoundary(parent) || parent.id === 'search') {
       break;
     }
     if (rhs && parent === rhs) {
@@ -292,6 +292,20 @@ function findHeaderContainer(
     current = parent;
   }
   return current;
+}
+
+function findMobilePanelScope(
+  headerContainer: Element,
+  ratingsCard: Element,
+): Element | null {
+  let current: Element | null = headerContainer.parentElement;
+  while (current && !isMainBoundary(current)) {
+    if (current.contains(ratingsCard)) {
+      return current.querySelector('#rso') ? null : current;
+    }
+    current = current.parentElement;
+  }
+  return null;
 }
 
 function findSubtitleElement(titleEl: Element, headerContainer: Element): Element | null {
@@ -572,7 +586,7 @@ function resolveMountAnchor(
     !header.headerContainer.contains(ratingsCard)
   ) {
     const scope =
-      ratingsCard.closest('#center_col, #rcnt, #main, #cnt, [role="main"], main') ??
+      ratingsCard.closest(GOOGLE_SELECTORS.mainColumn.join(', ')) ??
       ratingsCard.ownerDocument?.body ??
       ratingsCard.parentElement;
     if (scope) {

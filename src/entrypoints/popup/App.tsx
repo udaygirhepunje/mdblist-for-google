@@ -359,9 +359,7 @@ export function App() {
     }
   }
 
-  const isPkceSupported =
-    (authStatus as (AuthStatus & { pkceSupported?: boolean }) | null)
-      ?.pkceSupported !== false;
+  const isPkceSupported = authStatus?.pkceSupported !== false;
   const isPkceConfigured = authStatus?.clientConfigured !== false;
   const isDeviceConfigured = authStatus?.deviceClientConfigured === true;
   const isDesktopUnconfigured =
@@ -371,8 +369,7 @@ export function App() {
     !isDeviceConfigured;
   const isMobileDeviceUnconfigured =
     authStatus !== null && !isPkceSupported && !isDeviceConfigured;
-  const showPkceButton =
-    isPkceSupported && (isPkceConfigured || !isDeviceConfigured);
+  const showPkceButton = isPkceSupported && isPkceConfigured;
   const showDeviceButton = isDeviceConfigured;
   const isDevicePrimary = !isPkceSupported || !isPkceConfigured;
   const rateLimit = user?.rateLimit;
@@ -572,7 +569,7 @@ export function App() {
                   <button
                     type="button"
                     class="btn btn-primary"
-                    disabled={busyAction !== null || !isPkceConfigured}
+                    disabled={busyAction !== null}
                     onClick={() => void handlePkceSignIn()}
                   >
                     {busyAction === 'pkce'

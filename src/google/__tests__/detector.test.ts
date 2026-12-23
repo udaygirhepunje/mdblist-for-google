@@ -351,6 +351,79 @@ describe('detectGoogleMedia', () => {
       });
     });
 
+    it('collects sibling fact cards below ratingsCard on mobile panels without #rhs', () => {
+      document.body.innerHTML = `
+        <div id="cnt">
+          <div id="main" role="main">
+            <div class="mobile-kp">
+              <div class="mobile-header">
+                <div data-attrid="title" role="heading" aria-level="2">Ozymandias</div>
+                <div data-attrid="subtitle">2013 · Drama</div>
+              </div>
+              <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews">
+                <div role="heading" aria-level="3">Ratings</div>
+                <a href="https://www.imdb.com/title/tt2301451/">10/10 IMDb</a>
+              </div>
+              <div data-attrid="custom-air-date">
+                <span class="w8qArf">Air date: </span><span>15 September 2013</span>
+              </div>
+              <div data-attrid="custom-season">
+                <span class="w8qArf">Season: </span><span>5</span>
+              </div>
+              <div data-attrid="custom-episode">
+                <span class="w8qArf">Episode: </span><span>14</span>
+              </div>
+            </div>
+            <div id="search">
+              <div id="rso"><div class="g"><a href="https://example.com">Web result</a></div></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      expect(detectGoogleMedia(document)).toEqual({
+        kind: 'not_supported',
+        reason: 'tv_episode',
+      });
+
+      document.body.innerHTML = `
+        <div id="cnt">
+          <div id="main" role="main">
+            <div class="mobile-kp">
+              <div class="mobile-header">
+                <div data-attrid="title" role="heading" aria-level="2">Inception</div>
+                <div data-attrid="subtitle">Sci-fi/Action</div>
+              </div>
+              <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews">
+                <div role="heading" aria-level="3">Ratings</div>
+                <a href="https://www.imdb.com/title/tt1375666/">8.8/10 IMDb</a>
+              </div>
+              <div data-attrid="custom-release-date">
+                <span class="w8qArf">Release date: </span><span>16 July 2010</span>
+              </div>
+              <div data-attrid="custom-runtime">
+                <span class="w8qArf">Running time: </span><span>2h 28m</span>
+              </div>
+            </div>
+            <div id="search">
+              <div id="rso"><div class="g"><a href="https://example.com">Web result</a></div></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const movie = detectGoogleMedia(document);
+      expect(movie.kind).toBe('media');
+      if (movie.kind !== 'media') return;
+
+      expect(movie.mediaType).toBe('movie');
+      expect(movie.title).toBe('Inception');
+      expect(movie.year).toBe(2010);
+      expect(movie.imdbId).toBe('tt1375666');
+      expect(movie.mountAnchor.placement).toBe('before');
+      expect(movie.mountAnchor.target.id).toBe('mobile-ratings-card');
+    });
+
     it('rejects mobile non-media person and song panels', () => {
       document.body.innerHTML = MOBILE_NON_MEDIA_PERSON;
       expect(detectGoogleMedia(document).kind).toBe('not_supported');

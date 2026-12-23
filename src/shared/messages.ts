@@ -56,6 +56,9 @@ export interface AuthSignOutResult {
   status: AuthStatus;
 }
 
+export const OPEN_POPUP_FALLBACK_MESSAGE =
+  'Click the MDBList for Google icon in your browser toolbar or extensions menu to sign in.';
+
 export interface AuthOpenPopupResult {
   ok: boolean;
   fallbackMessage?: string;

@@ -9,6 +9,7 @@ import {
 } from '../mdblist';
 import { browser } from '../shared/browser';
 import {
+  OPEN_POPUP_FALLBACK_MESSAGE,
   isExtensionMessage,
   type AuthDeviceCancelResult,
   type AuthDeviceStartResult,
@@ -17,11 +18,8 @@ import {
   type AuthStatusResult,
   type PingResponse,
 } from '../shared/messages';
-import type { AuthStatus, DeviceCodeState } from '../shared/types';
+import type { AuthStatus } from '../shared/types';
 import { getSettings, setSettings } from '../shared/settings';
-
-const OPEN_POPUP_FALLBACK_MESSAGE =
-  'Click the MDBList for Google icon in your browser toolbar or extensions menu to sign in.';
 
 async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
   const actionApi = browser.action as { openPopup?: () => Promise<void> } | undefined;
@@ -95,7 +93,7 @@ export default defineBackground(() => {
       }
 
       case 'AUTH_DEVICE_STATUS': {
-        return auth.restoreDeviceFlowState() as Promise<DeviceCodeState>;
+        return auth.restoreDeviceFlowState();
       }
 
       case 'AUTH_DEVICE_CANCEL': {

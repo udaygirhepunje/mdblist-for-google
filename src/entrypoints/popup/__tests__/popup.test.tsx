@@ -19,8 +19,6 @@ import { DEFAULT_SETTINGS } from '../../../shared/settings';
 import type { AuthStatus, DeviceCodeState } from '../../../shared/types';
 import { App } from '../App';
 
-type AuthStatusWithCapability = AuthStatus & { pkceSupported?: boolean };
-
 function flushAsync(): Promise<void> {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, 0));
 }
@@ -35,9 +33,9 @@ async function mountPopup() {
 }
 
 function mockInitialMessages(options: {
-  authStatus: AuthStatusWithCapability;
+  authStatus: AuthStatus;
   deviceFlow?: DeviceCodeState;
-  refreshResult?: { ok: true; status: AuthStatusWithCapability };
+  refreshResult?: { ok: true; status: AuthStatus };
 }) {
   const deviceFlow = options.deviceFlow ?? { status: 'idle' as const };
   sendMessageMock.mockImplementation(async (message: { type: string }) => {
@@ -138,6 +136,31 @@ describe('popup capability gating', () => {
     const alertText = root.querySelector('.popup-alert')?.textContent ?? '';
     expect(alertText).toContain('Firefox for Android');
     expect(alertText).toContain('VITE_MDBLIST_DEVICE_CLIENT_ID');
+  });
+
+  it('hides PKCE sign-in and omits popup-actions when neither client ID is configured on desktop', async () => {
+    mockInitialMessages({
+      authStatus: {
+        state: 'signed_out',
+        clientConfigured: false,
+        deviceClientConfigured: false,
+        pkceSupported: true,
+      },
+    });
+
+    const root = await mountPopup();
+    const buttons = Array.from(root.querySelectorAll('button'));
+
+    expect(
+      buttons.find((b) => b.textContent?.includes('Sign in with MDBList')),
+    ).toBeUndefined();
+    expect(
+      buttons.find((b) => b.textContent?.includes('Use device code')),
+    ).toBeUndefined();
+    expect(root.querySelector('.popup-actions')).toBeNull();
+
+    const alertText = root.querySelector('.popup-alert')?.textContent ?? '';
+    expect(alertText).toContain('VITE_MDBLIST_CLIENT_ID');
   });
 
   it('keeps desktop behavior when pkceSupported is true', async () => {

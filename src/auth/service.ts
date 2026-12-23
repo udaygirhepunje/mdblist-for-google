@@ -298,6 +298,12 @@ export function createAuthService(
     return deviceFlowState;
   }
 
+  function clearDeviceSessionBestEffort(): Promise<void> {
+    return clearStoredDeviceSession(deps.storage).catch(() => {
+      // Best-effort cleanup of persisted device code session.
+    });
+  }
+
   function cancelDeviceCodeFlow(): DeviceCodeState {
     deviceRunId += 1;
     if (deviceAbortController) {
@@ -305,9 +311,7 @@ export function createAuthService(
       deviceAbortController = null;
     }
     deviceFlowState = { status: 'idle' };
-    void clearStoredDeviceSession(deps.storage).catch(() => {
-      // Best-effort cleanup of persisted device code session.
-    });
+    void clearDeviceSessionBestEffort();
     return deviceFlowState;
   }
 
@@ -578,9 +582,7 @@ export function createAuthService(
         if (runId !== deviceRunId || controller.signal.aborted) {
           return;
         }
-        await clearStoredDeviceSession(deps.storage).catch(() => {
-          // Best-effort cleanup of persisted device code session.
-        });
+        await clearDeviceSessionBestEffort();
         if (runId !== deviceRunId || controller.signal.aborted) {
           return;
         }
@@ -605,9 +607,7 @@ export function createAuthService(
             message: payload.message,
           };
         }
-        await clearStoredDeviceSession(deps.storage).catch(() => {
-          // Best-effort cleanup of persisted device code session.
-        });
+        await clearDeviceSessionBestEffort();
       });
   }
 
@@ -638,9 +638,7 @@ export function createAuthService(
       );
 
       if (runId !== deviceRunId || controller.signal.aborted) {
-        await clearStoredDeviceSession(deps.storage).catch(() => {
-          // Best-effort cleanup if cancelled while persisting session.
-        });
+        await clearDeviceSessionBestEffort();
         return deviceFlowState;
       }
     } catch (error) {
@@ -683,10 +681,21 @@ export function createAuthService(
           return deviceFlowState;
         }
 
+        const existingTokens = await getStoredTokens(deps.storage);
+        if (deviceAbortController !== null || startRunId !== deviceRunId) {
+          return deviceFlowState;
+        }
+
+        if (existingTokens) {
+          await clearDeviceSessionBestEffort();
+          if (deviceAbortController === null && startRunId === deviceRunId) {
+            deviceFlowState = { status: 'idle' };
+          }
+          return deviceFlowState;
+        }
+
         if (deps.now() >= session.expiresAt) {
-          await clearStoredDeviceSession(deps.storage).catch(() => {
-            // Best-effort cleanup of expired device code session.
-          });
+          await clearDeviceSessionBestEffort();
           if (deviceAbortController === null && startRunId === deviceRunId) {
             deviceFlowState = {
               status: 'error',

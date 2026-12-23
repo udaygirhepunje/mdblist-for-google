@@ -124,6 +124,18 @@ export function queryAllUnique(root: ParentNode, selectors: readonly string[]): 
   return results;
 }
 
+const MAIN_BOUNDARY_IDS = new Set(['rcnt', 'center_col', 'main', 'cnt']);
+
+export function isMainBoundary(el: Element): boolean {
+  return (
+    MAIN_BOUNDARY_IDS.has(el.id) ||
+    el.getAttribute('role') === 'main' ||
+    el.tagName === 'MAIN' ||
+    el.tagName === 'BODY' ||
+    el.tagName === 'HTML'
+  );
+}
+
 /**
  * Returns true if `el` sits inside a "People also search for", "Related",
  * carousel, or similar non-entity recommendation container.
@@ -157,16 +169,7 @@ export function isInsideRelatedSection(el: Element, stopAt?: Element | Document)
     }
 
     // Check direct heading child inside small section containers (not huge page wrappers like #rhs or #rcnt).
-    if (
-      current.id !== 'rhs' &&
-      current.id !== 'rcnt' &&
-      current.id !== 'center_col' &&
-      current.id !== 'main' &&
-      current.id !== 'cnt' &&
-      current.getAttribute('role') !== 'main' &&
-      current.tagName !== 'BODY' &&
-      current.tagName !== 'HTML'
-    ) {
+    if (current.id !== 'rhs' && !isMainBoundary(current)) {
       const directHeading = current.querySelector(
         ':scope > [role="heading"], :scope > h2, :scope > h3, :scope > div > [role="heading"], :scope > div > h3',
       );
@@ -383,16 +386,7 @@ export function findInlineAnchorTarget(el: Element, stopAt?: Element): Element {
   let current: Element = el;
   while (current.parentElement) {
     const parent = current.parentElement;
-    if (
-      parent.id === 'center_col' ||
-      parent.id === 'rcnt' ||
-      parent.id === 'main' ||
-      parent.id === 'cnt' ||
-      parent.getAttribute('role') === 'main' ||
-      parent.tagName === 'MAIN' ||
-      parent.tagName === 'BODY' ||
-      parent.tagName === 'HTML'
-    ) {
+    if (isMainBoundary(parent)) {
       break;
     }
     if (isHorizontalFlexContainer(parent)) {

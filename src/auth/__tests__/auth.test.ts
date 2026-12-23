@@ -1037,6 +1037,40 @@ describe('suspend-safe device code session persistence', () => {
     service.cancelDeviceCodeFlow();
   });
 
+  it('clears a stale device session and returns idle when valid tokens already exist', async () => {
+    const storage = createMemoryStorage();
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    await setStoredTokens(storage, {
+      accessToken: 'existing-access',
+      refreshToken: 'existing-refresh',
+      expiresAt: nowMs + 3600 * 1000,
+      clientId: 'device-client',
+    });
+    await setStoredDeviceSession(storage, {
+      clientId: 'device-client',
+      deviceCode: 'stale-code',
+      userCode: 'STAL-0001',
+      verificationUri: 'https://mdblist.com/oauth/device/',
+      expiresAt: nowMs + 600 * 1000,
+      intervalSeconds: 5,
+    });
+
+    const fetchFn = vi.fn();
+    const service = createAuthService({
+      storage,
+      identity: null,
+      fetchFn,
+      now: () => nowMs,
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    const state = await service.restoreDeviceFlowState();
+    expect(state).toEqual({ status: 'idle' });
+    expect(await getStoredDeviceSession(storage)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
   it('clears storage and returns expired_token when restoring an expired session', async () => {
     const storage = createMemoryStorage();
     const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
