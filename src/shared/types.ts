@@ -62,8 +62,17 @@ export type DeviceCodeState =
     };
 
 export type AuthStatus =
-  | { state: 'signed_out'; clientConfigured?: boolean }
-  | { state: 'signed_in'; user?: UserSummary; clientConfigured?: boolean };
+  | {
+      state: 'signed_out';
+      clientConfigured?: boolean;
+      deviceClientConfigured?: boolean;
+    }
+  | {
+      state: 'signed_in';
+      user?: UserSummary;
+      clientConfigured?: boolean;
+      deviceClientConfigured?: boolean;
+    };
 
 export type MdblistErrorKind =
   | 'rate_limit'

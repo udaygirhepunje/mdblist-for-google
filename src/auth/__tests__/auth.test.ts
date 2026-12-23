@@ -198,6 +198,7 @@ describe('MDBList OAuth PKCE contracts', () => {
     expect(status).toEqual({
       state: 'signed_in',
       clientConfigured: true,
+      deviceClientConfigured: false,
       user: {
         username: 'alex',
         plan: 'Supporter',
@@ -226,10 +227,122 @@ describe('MDBList OAuth PKCE contracts', () => {
     expect(await service.getStatus()).toEqual({
       state: 'signed_out',
       clientConfigured: false,
+      deviceClientConfigured: false,
     });
     await expect(service.signInWithPkce()).rejects.toMatchObject({
       code: 'unconfigured',
     });
+    await expect(service.startDeviceCodeFlow()).rejects.toMatchObject({
+      code: 'unconfigured',
+    });
+  });
+
+  it('uses VITE_MDBLIST_DEVICE_CLIENT_ID for device code flow, refresh, and revocation', async () => {
+    const storage = createMemoryStorage();
+    const seenClientIds: Array<{ url: string; grantType: string | null; clientId: string | null }> = [];
+    let currentTime = Date.UTC(2026, 11, 23, 12, 0, 0);
+
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const params = new URLSearchParams(String(init?.body ?? ''));
+      if (url === MDBLIST_DEVICE_AUTH_URL) {
+        seenClientIds.push({
+          url,
+          grantType: null,
+          clientId: params.get('client_id'),
+        });
+        return jsonResponse({
+          device_code: 'dev-code-2',
+          user_code: 'EFGH-5678',
+          verification_uri: 'https://mdblist.com/oauth/device/',
+          expires_in: 600,
+          interval: 5,
+        });
+      }
+
+      if (url === MDBLIST_TOKEN_URL) {
+        const grantType = params.get('grant_type');
+        seenClientIds.push({
+          url,
+          grantType,
+          clientId: params.get('client_id'),
+        });
+        if (grantType === 'urn:ietf:params:oauth:grant-type:device_code') {
+          return jsonResponse({
+            access_token: 'device-access-1',
+            refresh_token: 'device-refresh-1',
+            expires_in: 3600,
+          });
+        }
+        if (grantType === 'refresh_token') {
+          return jsonResponse({
+            access_token: 'device-access-2',
+            refresh_token: 'device-refresh-2',
+            expires_in: 2592000,
+          });
+        }
+      }
+
+      if (url === MDBLIST_USER_URL) {
+        return jsonResponse({ username: 'sam', is_supporter: false });
+      }
+
+      if (url === MDBLIST_REVOKE_TOKEN_URL) {
+        seenClientIds.push({
+          url,
+          grantType: null,
+          clientId: params.get('client_id'),
+        });
+        return jsonResponse({});
+      }
+
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    const service = createAuthService({
+      storage,
+      identity: createFakeIdentity(() => undefined),
+      fetchFn,
+      now: () => currentTime,
+      sleep: async () => {},
+      clientId: 'pkce-client',
+      deviceClientId: 'device-client-separate',
+    });
+
+    expect(await service.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: true,
+      deviceClientConfigured: true,
+    });
+
+    await service.startDeviceCodeFlow();
+    await vi.waitFor(async () => {
+      expect((await getStoredTokens(storage))?.accessToken).toBe('device-access-1');
+    });
+
+    expect((await getStoredTokens(storage))?.clientId).toBe('device-client-separate');
+
+    // Advance clock into the 5-minute proactive refresh window.
+    currentTime += 3600 * 1000;
+    const refreshedToken = await service.getValidAccessToken();
+    expect(refreshedToken).toBe('device-access-2');
+
+    await service.signOut();
+
+    expect(seenClientIds).toEqual([
+      { url: MDBLIST_DEVICE_AUTH_URL, grantType: null, clientId: 'device-client-separate' },
+      {
+        url: MDBLIST_TOKEN_URL,
+        grantType: 'urn:ietf:params:oauth:grant-type:device_code',
+        clientId: 'device-client-separate',
+      },
+      {
+        url: MDBLIST_TOKEN_URL,
+        grantType: 'refresh_token',
+        clientId: 'device-client-separate',
+      },
+      { url: MDBLIST_REVOKE_TOKEN_URL, grantType: null, clientId: 'device-client-separate' },
+    ]);
   });
 });
 
@@ -527,6 +640,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
     expect(await service.getStatus()).toEqual({
       state: 'signed_out',
       clientConfigured: true,
+      deviceClientConfigured: false,
     });
     expect(storage.dump()).toEqual({});
   });
@@ -564,7 +678,11 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
     const status = await service.signOut();
 
     expect(fetchFn).toHaveBeenCalledTimes(1);
-    expect(status).toEqual({ state: 'signed_out', clientConfigured: true });
+    expect(status).toEqual({
+      state: 'signed_out',
+      clientConfigured: true,
+      deviceClientConfigured: false,
+    });
     expect(storage.dump()).toEqual({ unrelated_setting: true });
   });
 

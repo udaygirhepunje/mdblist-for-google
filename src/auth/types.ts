@@ -11,6 +11,7 @@ export interface StoredTokens {
   expiresAt: number;
   scope?: string;
   tokenType?: string;
+  clientId?: string;
 }
 
 export interface TokenResponse {
@@ -84,6 +85,7 @@ export interface AuthDependencies {
   now: () => number;
   sleep: SleepFn;
   clientId: string | null;
+  deviceClientId: string | null;
 }
 
 export interface AuthAdapterContext {

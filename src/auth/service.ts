@@ -13,6 +13,7 @@ import { createPkceAdapter, isValidTokenResponse } from './adapters/pkceAdapter'
 import {
   DEFAULT_EXPIRES_IN_SECONDS,
   getClientId,
+  getDeviceClientId,
   MDBLIST_OAUTH_SCOPE,
   MDBLIST_REVOKE_TOKEN_URL,
   MDBLIST_TOKEN_URL,
@@ -75,6 +76,7 @@ function toStoredTokens(
   tokenResponse: TokenResponse,
   nowMs: number,
   existingRefreshToken?: string,
+  clientId?: string,
 ): StoredTokens {
   const expiresInSeconds =
     typeof tokenResponse.expires_in === 'number' &&
@@ -91,6 +93,7 @@ function toStoredTokens(
     expiresAt: nowMs + expiresInSeconds * 1000,
     scope: tokenResponse.scope ?? MDBLIST_OAUTH_SCOPE,
     tokenType: tokenResponse.token_type ?? 'Bearer',
+    ...(clientId ? { clientId } : {}),
   };
 }
 
@@ -116,6 +119,10 @@ export function createAuthService(
     now: options.now ?? (() => Date.now()),
     sleep: options.sleep ?? abortableSleep,
     clientId: options.clientId !== undefined ? options.clientId : getClientId(),
+    deviceClientId:
+      options.deviceClientId !== undefined
+        ? options.deviceClientId
+        : getDeviceClientId(),
   };
 
   const pkceAdapter = options.pkceAdapter ?? createPkceAdapter();
@@ -158,8 +165,32 @@ export function createAuthService(
     return deps.clientId;
   }
 
+  function requireDeviceClientId(): string {
+    if (!deps.deviceClientId) {
+      throw new AuthError(
+        'unconfigured',
+        'Device code client ID is not configured in this build. Set VITE_MDBLIST_DEVICE_CLIENT_ID and rebuild.',
+      );
+    }
+    return deps.deviceClientId;
+  }
+
   function isClientConfigured(): boolean {
     return deps.clientId !== null && deps.clientId.length > 0;
+  }
+
+  function isDeviceClientConfigured(): boolean {
+    return deps.deviceClientId !== null && deps.deviceClientId.length > 0;
+  }
+
+  function buildAuthConfigFlags(): {
+    clientConfigured: boolean;
+    deviceClientConfigured: boolean;
+  } {
+    return {
+      clientConfigured: isClientConfigured(),
+      deviceClientConfigured: isDeviceClientConfigured(),
+    };
   }
 
   async function persistRateLimitFromHeaders(
@@ -195,7 +226,7 @@ export function createAuthService(
     return {
       state: 'signed_in',
       ...(mergedUser ? { user: mergedUser } : {}),
-      clientConfigured: isClientConfigured(),
+      ...buildAuthConfigFlags(),
     };
   }
 
@@ -204,7 +235,7 @@ export function createAuthService(
     if (!tokens) {
       return {
         state: 'signed_out',
-        clientConfigured: isClientConfigured(),
+        ...buildAuthConfigFlags(),
       };
     }
 
@@ -254,7 +285,7 @@ export function createAuthService(
         );
       }
 
-      const clientId = deps.clientId;
+      const clientId = current.clientId ?? deps.clientId ?? deps.deviceClientId;
       if (!clientId) {
         await clearAuthStorage(deps.storage);
         throw new AuthError(
@@ -302,6 +333,7 @@ export function createAuthService(
         data,
         deps.now(),
         current.refreshToken,
+        clientId,
       );
       await setStoredTokens(deps.storage, updatedTokens);
       return updatedTokens.accessToken;
@@ -404,8 +436,16 @@ export function createAuthService(
     return user;
   }
 
-  async function completeSignIn(tokenResponse: TokenResponse): Promise<AuthStatus> {
-    const storedTokens = toStoredTokens(tokenResponse, deps.now());
+  async function completeSignIn(
+    tokenResponse: TokenResponse,
+    clientId: string,
+  ): Promise<AuthStatus> {
+    const storedTokens = toStoredTokens(
+      tokenResponse,
+      deps.now(),
+      undefined,
+      clientId,
+    );
     await setStoredTokens(deps.storage, storedTokens);
 
     try {
@@ -429,11 +469,11 @@ export function createAuthService(
       sleep: deps.sleep,
     });
 
-    return completeSignIn(tokenResponse);
+    return completeSignIn(tokenResponse, clientId);
   }
 
   async function startDeviceCodeFlow(): Promise<DeviceCodeState> {
-    const clientId = requireClientId();
+    const clientId = requireDeviceClientId();
     cancelDeviceCodeFlow();
 
     const runId = deviceRunId;
@@ -476,7 +516,7 @@ export function createAuthService(
         if (runId !== deviceRunId || controller.signal.aborted) {
           return;
         }
-        await completeSignIn(tokenResponse);
+        await completeSignIn(tokenResponse, clientId);
         if (runId === deviceRunId) {
           deviceAbortController = null;
           deviceFlowState = { status: 'idle' };
@@ -507,7 +547,7 @@ export function createAuthService(
     if (!tokens) {
       return {
         state: 'signed_out',
-        clientConfigured: isClientConfigured(),
+        ...buildAuthConfigFlags(),
       };
     }
 
@@ -523,11 +563,13 @@ export function createAuthService(
     await notifySignOutListeners();
 
     try {
-      if (tokens?.accessToken && deps.clientId) {
+      const revokeClientId =
+        tokens?.clientId ?? deps.clientId ?? deps.deviceClientId;
+      if (tokens?.accessToken && revokeClientId) {
         const body = new URLSearchParams({
           token: tokens.accessToken,
           token_type_hint: 'access_token',
-          client_id: deps.clientId,
+          client_id: revokeClientId,
         });
 
         await deps.fetchFn(MDBLIST_REVOKE_TOKEN_URL, {
@@ -547,7 +589,7 @@ export function createAuthService(
 
     return {
       state: 'signed_out',
-      clientConfigured: isClientConfigured(),
+      ...buildAuthConfigFlags(),
     };
   }
 

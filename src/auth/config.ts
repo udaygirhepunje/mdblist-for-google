@@ -34,3 +34,12 @@ export function getClientId(): string | null {
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
+
+export function getDeviceClientId(): string | null {
+  const raw = import.meta.env?.VITE_MDBLIST_DEVICE_CLIENT_ID;
+  if (typeof raw !== 'string') {
+    return null;
+  }
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}

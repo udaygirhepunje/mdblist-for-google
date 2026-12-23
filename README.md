@@ -29,7 +29,15 @@ Cross-browser Manifest V3 extension for Chrome and Firefox that adds a watchlist
    VITE_MDBLIST_CLIENT_ID=your_client_id_here
    ```
 
-   **Redirect URI note:** Public PKCE uses `browser.identity.getRedirectURL("callback")`, which resolves to `https://<extension-id>.chromiumapp.org/callback` in Chrome and `https://<id>.extensions.allizom.org/callback` in Firefox. Check whether MDBList accepts your extension redirect URI in the developer portal. If either browser redirect URI is rejected, use the built-in **Use device code** button in the extension popup, which requires no redirect URI.
+   **Redirect URI note:** Public PKCE uses `browser.identity.getRedirectURL("callback")`, which resolves to `https://<extension-id>.chromiumapp.org/callback` in Chrome and `https://<id>.extensions.allizom.org/callback` in Firefox. MDBList accepts both redirect URIs on a single Public PKCE app.
+
+   **Optional Device Code fallback:** MDBList requires a separate **Device Code App** for Device Code sign-in. To show the **Use device code** button in the popup, also set:
+
+   ```bash
+   VITE_MDBLIST_DEVICE_CLIENT_ID=your_device_client_id_here
+   ```
+
+   When `VITE_MDBLIST_DEVICE_CLIENT_ID` is not set, the **Use device code** button is hidden.
 
 ## Development and testing
 

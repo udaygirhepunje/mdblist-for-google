@@ -284,7 +284,10 @@ export function App() {
     }
   }
 
-  const isClientUnconfigured = authStatus?.clientConfigured === false;
+  const isPkceConfigured = authStatus?.clientConfigured !== false;
+  const isDeviceConfigured = authStatus?.deviceClientConfigured === true;
+  const isAnyClientUnconfigured =
+    authStatus !== null && !isPkceConfigured && !isDeviceConfigured;
   const user = authStatus?.state === 'signed_in' ? authStatus.user : undefined;
   const rateLimit = user?.rateLimit;
 
@@ -421,34 +424,39 @@ export function App() {
               requests watchlist and profile access.
             </p>
 
-            {isClientUnconfigured ? (
+            {isAnyClientUnconfigured ? (
               <p class="popup-alert">
                 OAuth client ID is not configured in this build. Set{' '}
-                <code>VITE_MDBLIST_CLIENT_ID</code> and rebuild.
+                <code>VITE_MDBLIST_CLIENT_ID</code> (or{' '}
+                <code>VITE_MDBLIST_DEVICE_CLIENT_ID</code>) and rebuild.
               </p>
             ) : null}
 
             <div class="popup-actions">
-              <button
-                type="button"
-                class="btn btn-primary"
-                disabled={busyAction !== null || isClientUnconfigured}
-                onClick={() => void handlePkceSignIn()}
-              >
-                {busyAction === 'pkce'
-                  ? 'Signing in...'
-                  : 'Sign in with MDBList'}
-              </button>
-              <button
-                type="button"
-                class="btn btn-secondary"
-                disabled={busyAction !== null || isClientUnconfigured}
-                onClick={() => void handleStartDeviceCode()}
-              >
-                {busyAction === 'device'
-                  ? 'Starting device code...'
-                  : 'Use device code'}
-              </button>
+              {isPkceConfigured || !isDeviceConfigured ? (
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  disabled={busyAction !== null || !isPkceConfigured}
+                  onClick={() => void handlePkceSignIn()}
+                >
+                  {busyAction === 'pkce'
+                    ? 'Signing in...'
+                    : 'Sign in with MDBList'}
+                </button>
+              ) : null}
+              {isDeviceConfigured ? (
+                <button
+                  type="button"
+                  class={isPkceConfigured ? 'btn btn-secondary' : 'btn btn-primary'}
+                  disabled={busyAction !== null}
+                  onClick={() => void handleStartDeviceCode()}
+                >
+                  {busyAction === 'device'
+                    ? 'Starting device code...'
+                    : 'Use device code'}
+                </button>
+              ) : null}
             </div>
           </div>
         )}
