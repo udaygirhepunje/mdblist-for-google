@@ -24,11 +24,22 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   margin: 0;
   font-size: 14px;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--gtm-text);
+}
+
+.gtm-brand-logo {
+  flex-shrink: 0;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
 }
 
 .gtm-badge {

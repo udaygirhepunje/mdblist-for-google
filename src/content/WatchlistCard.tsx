@@ -119,6 +119,33 @@ function EyeIcon() {
   );
 }
 
+function MdblistLogo() {
+  return (
+    <svg
+      class="gtm-brand-logo"
+      viewBox="0 0 512 512"
+      width="18"
+      height="18"
+      aria-hidden="true"
+    >
+      <rect width="512" height="512" rx="84" fill="#4284ca" />
+      <g transform="translate(0,512) scale(0.1,-0.1)" fill="#ffffff">
+        <path d="M2008 3392 l452 -427 0 -328 c0 -191 -4 -327 -9 -325 -5 2 -196 180 -425 396 -228 215 -418 392 -421 392 -3 0 -5 -407 -5 -905 l0 -905 -275 0 -275 0 0 1265 0 1265 253 0 252 -1 453 -427z" />
+        <path d="M4080 2555 l0 -1265 -280 0 -280 0 -2 905 -3 905 -406 -382 c-223 -211 -413 -389 -422 -397 -16 -12 -17 10 -17 317 l0 331 453 425 452 425 253 1 252 0 0 -1265z" />
+      </g>
+    </svg>
+  );
+}
+
+function BrandLabel() {
+  return (
+    <p class="gtm-brand">
+      <MdblistLogo />
+      <span>MDBList</span>
+    </p>
+  );
+}
+
 function ExternalLinkIcon() {
   return (
     <svg
@@ -146,7 +173,7 @@ function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
   return (
     <>
       <div class="gtm-header">
-        <p class="gtm-brand">MDBList</p>
+        <BrandLabel />
         <span class="gtm-badge">{formatTypeBadge(candidate)}</span>
       </div>
       <p class="gtm-media-title">{formatCandidateTitle(candidate)}</p>
@@ -410,7 +437,7 @@ export function WatchlistCard({
       {state.kind === 'lazy' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <p class="gtm-meta">Automatic lookup is turned off.</p>
           <button
@@ -427,7 +454,7 @@ export function WatchlistCard({
       {state.kind === 'loading' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <div class="gtm-status-row">
             <span class="gtm-spinner" aria-hidden="true" />
@@ -439,7 +466,7 @@ export function WatchlistCard({
       {state.kind === 'unauthenticated' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <p class="gtm-meta">
             Sign in to save movies and shows to your watchlist.
@@ -545,7 +572,7 @@ export function WatchlistCard({
       {state.kind === 'ambiguous' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <p class="gtm-meta">Multiple matches found on MDBList.</p>
           <button
@@ -566,7 +593,7 @@ export function WatchlistCard({
       {state.kind === 'needs_search' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <p class="gtm-meta">No IMDb ID found on this page.</p>
           {onOpenPicker ? (
@@ -589,7 +616,7 @@ export function WatchlistCard({
       {state.kind === 'not_found' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <p class="gtm-meta">Not found on MDBList.</p>
           {onOpenPicker ? (
@@ -612,7 +639,7 @@ export function WatchlistCard({
       {state.kind === 'error' ? (
         <>
           <div class="gtm-header">
-            <p class="gtm-brand">MDBList</p>
+            <BrandLabel />
           </div>
           <div class="gtm-alert" role="alert">
             <span>{state.error.message}</span>
