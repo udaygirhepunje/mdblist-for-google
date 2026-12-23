@@ -4,6 +4,7 @@ import {
   MDBLIST_API_BASE_URL,
 } from '../auth';
 import { browser } from '../shared/browser';
+import type { MediaLookupResult } from '../shared/types';
 import {
   createMediaLookupCache,
   type ExtendedMediaLookupCache,
@@ -13,12 +14,14 @@ import {
   createMediaCoordinator,
   type MediaCoordinator,
 } from './coordinator';
+import { createMdblistSearch, type MdblistSearchService } from './search';
 import {
   createWatchlistSnapshotStore,
   type WatchlistSnapshotStore,
 } from './snapshot';
 
 let defaultClient: MdblistClient | null = null;
+let defaultSearch: MdblistSearchService | null = null;
 let defaultWatchlistStore: WatchlistSnapshotStore | null = null;
 let defaultLookupCache: ExtendedMediaLookupCache | null = null;
 let defaultCoordinator: MediaCoordinator | null = null;
@@ -53,6 +56,17 @@ export function getMediaLookupCache(): ExtendedMediaLookupCache {
   return defaultLookupCache;
 }
 
+export function getMdblistSearch(): MdblistSearchService {
+  if (!defaultSearch) {
+    defaultSearch = createMdblistSearch({
+      fetchFn: authenticatedFetch,
+      baseUrl: MDBLIST_API_BASE_URL,
+      watchlistStore: getWatchlistSnapshotStore(),
+    });
+  }
+  return defaultSearch;
+}
+
 export function getMediaCoordinator(): MediaCoordinator {
   if (!defaultCoordinator) {
     defaultCoordinator = createMediaCoordinator({
@@ -63,9 +77,21 @@ export function getMediaCoordinator(): MediaCoordinator {
       client: getMdblistClient(),
       watchlistStore: getWatchlistSnapshotStore(),
       cache: getMediaLookupCache(),
+      fallbackSearch: (input) => getMdblistSearch().fallbackSearch(input),
     });
   }
   return defaultCoordinator;
+}
+
+export async function searchMedia(input: {
+  query: string;
+  year?: number;
+}): Promise<MediaLookupResult> {
+  const status = await getAuthService().getStatus();
+  if (status.state !== 'signed_in') {
+    return { status: 'unauthenticated' };
+  }
+  return getMdblistSearch().searchManual(input.query, input.year);
 }
 
 export {
@@ -88,6 +114,14 @@ export {
   type MediaCoordinator,
   type MediaCoordinatorOptions,
 } from './coordinator';
+export {
+  createMdblistSearch,
+  DEFAULT_SEARCH_LIMIT,
+  isHighConfidenceMatch,
+  normalizeTitleForMatch,
+  type CreateMdblistSearchOptions,
+  type MdblistSearchService,
+} from './search';
 export {
   classifyRateLimitScope,
   formatRateLimitMessage,

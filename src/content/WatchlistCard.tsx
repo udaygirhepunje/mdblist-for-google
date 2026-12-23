@@ -1,8 +1,21 @@
+import { useRef } from 'preact/hooks';
 import type {
   MdblistErrorPayload,
   MediaCandidate,
   WatchlistAction,
 } from '../shared/types';
+import { DisambiguationPicker } from './DisambiguationPicker';
+
+export type PickerOpenMode = 'ambiguous' | 'wrong_match' | 'manual_search';
+
+export interface PickerState {
+  open: boolean;
+  query: string;
+  candidates: MediaCandidate[];
+  isSearching: boolean;
+  hasSearched: boolean;
+  error: MdblistErrorPayload | null;
+}
 
 export type WatchlistCardState =
   | { kind: 'loading' }
@@ -24,15 +37,26 @@ export type WatchlistCardState =
       candidate: MediaCandidate;
       pendingAction: WatchlistAction;
     }
-  | { kind: 'needs_search'; query: string }
-  | { kind: 'not_found'; query: string }
+  | {
+      kind: 'ambiguous';
+      candidates: MediaCandidate[];
+      query: string;
+      year?: number;
+    }
+  | { kind: 'needs_search'; query: string; year?: number }
+  | { kind: 'not_found'; query: string; year?: number }
   | { kind: 'error'; error: MdblistErrorPayload; signInHint?: string };
 
 export interface WatchlistCardProps {
   state: WatchlistCardState;
+  picker?: PickerState;
   onToggleWatchlist: (action: WatchlistAction, candidate: MediaCandidate) => void;
   onSignInClick: () => void;
   onDismissError: () => void;
+  onOpenPicker?: (mode: PickerOpenMode) => void;
+  onClosePicker?: (restoreFocus?: boolean) => void;
+  onSearchPicker?: (query: string) => void;
+  onSelectCandidate?: (candidate: MediaCandidate) => void;
 }
 
 function PlusIcon() {
@@ -103,10 +127,33 @@ function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
 
 export function WatchlistCard({
   state,
+  picker,
   onToggleWatchlist,
   onSignInClick,
   onDismissError,
+  onOpenPicker,
+  onClosePicker,
+  onSearchPicker,
+  onSelectCandidate,
 }: WatchlistCardProps) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleClosePicker = (restoreFocus?: boolean) => {
+    onClosePicker?.(restoreFocus);
+    if (restoreFocus) {
+      queueMicrotask(() => {
+        triggerRef.current?.focus();
+      });
+    }
+  };
+
+  const handleSelectCandidate = (candidate: MediaCandidate) => {
+    onSelectCandidate?.(candidate);
+    queueMicrotask(() => {
+      triggerRef.current?.focus();
+    });
+  };
+
   let announcement = '';
   if (state.kind === 'loading') {
     announcement = 'Checking MDBList.';
@@ -117,7 +164,17 @@ export function WatchlistCard({
         : 'Removing from MDBList watchlist.';
   } else if (state.kind === 'in_watchlist') {
     announcement = `${state.candidate.title} is in your MDBList watchlist.`;
+  } else if (state.kind === 'ambiguous') {
+    announcement = `${state.candidates.length} matches found on MDBList.`;
+  } else if (state.kind === 'not_found') {
+    announcement = 'Not found on MDBList.';
   }
+
+  const showPicker =
+    Boolean(picker?.open) &&
+    state.kind !== 'loading' &&
+    state.kind !== 'saving' &&
+    state.kind !== 'unauthenticated';
 
   return (
     <div class="gtm-card" data-state={state.kind}>
@@ -167,6 +224,18 @@ export function WatchlistCard({
             <PlusIcon />
             <span>Add to MDBList watchlist</span>
           </button>
+          {onOpenPicker ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              class="gtm-link-btn"
+              data-gtm-picker-trigger="true"
+              aria-expanded={showPicker}
+              onClick={() => onOpenPicker('wrong_match')}
+            >
+              Wrong match?
+            </button>
+          ) : null}
           {state.inlineError ? (
             <div class="gtm-alert" role="alert">
               <span>{state.inlineError.message}</span>
@@ -209,6 +278,18 @@ export function WatchlistCard({
               <span>Remove from watchlist</span>
             </span>
           </button>
+          {onOpenPicker ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              class="gtm-link-btn"
+              data-gtm-picker-trigger="true"
+              aria-expanded={showPicker}
+              onClick={() => onOpenPicker('wrong_match')}
+            >
+              Wrong match?
+            </button>
+          ) : null}
           {state.inlineError ? (
             <div class="gtm-alert" role="alert">
               <span>{state.inlineError.message}</span>
@@ -244,14 +325,43 @@ export function WatchlistCard({
         </>
       ) : null}
 
+      {state.kind === 'ambiguous' ? (
+        <>
+          <div class="gtm-header">
+            <p class="gtm-brand">MDBList watchlist</p>
+          </div>
+          <p class="gtm-meta">Multiple matches found on MDBList.</p>
+          <button
+            ref={triggerRef}
+            type="button"
+            class="gtm-btn gtm-btn-primary"
+            data-gtm-picker-trigger="true"
+            aria-expanded={showPicker}
+            onClick={() => onOpenPicker?.('ambiguous')}
+          >
+            Choose match ({state.candidates.length})
+          </button>
+        </>
+      ) : null}
+
       {state.kind === 'needs_search' ? (
         <>
           <div class="gtm-header">
             <p class="gtm-brand">MDBList watchlist</p>
           </div>
-          <p class="gtm-meta">
-            No IMDb ID found on this page. Title search is coming soon.
-          </p>
+          <p class="gtm-meta">No IMDb ID found on this page.</p>
+          {onOpenPicker ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              class="gtm-btn gtm-btn-secondary"
+              data-gtm-picker-trigger="true"
+              aria-expanded={showPicker}
+              onClick={() => onOpenPicker('manual_search')}
+            >
+              Search MDBList
+            </button>
+          ) : null}
         </>
       ) : null}
 
@@ -261,6 +371,18 @@ export function WatchlistCard({
             <p class="gtm-brand">MDBList watchlist</p>
           </div>
           <p class="gtm-meta">Not found on MDBList.</p>
+          {onOpenPicker ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              class="gtm-btn gtm-btn-secondary"
+              data-gtm-picker-trigger="true"
+              aria-expanded={showPicker}
+              onClick={() => onOpenPicker('manual_search')}
+            >
+              Search MDBList
+            </button>
+          ) : null}
         </>
       ) : null}
 
@@ -283,6 +405,20 @@ export function WatchlistCard({
           ) : null}
           {state.signInHint ? <p class="gtm-note">{state.signInHint}</p> : null}
         </>
+      ) : null}
+
+      {showPicker && picker && onSearchPicker && onSelectCandidate ? (
+        <DisambiguationPicker
+          initialQuery={picker.query}
+          candidates={picker.candidates}
+          isSearching={picker.isSearching}
+          hasSearched={picker.hasSearched}
+          error={picker.error}
+          onSearch={onSearchPicker}
+          onSelect={handleSelectCandidate}
+          onClose={handleClosePicker}
+          onSignInClick={onSignInClick}
+        />
       ) : null}
     </div>
   );
