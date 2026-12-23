@@ -21,7 +21,7 @@ export interface ThemeVars {
 }
 
 export const LIGHT_THEME_VARS: ThemeVars = {
-  '--gtm-bg': '#f1f3f4',
+  '--gtm-bg': '#f3f5f6',
   '--gtm-border': '#d2d5d9',
   '--gtm-text': '#202124',
   '--gtm-muted': '#4d5156',
@@ -36,11 +36,11 @@ export const LIGHT_THEME_VARS: ThemeVars = {
 };
 
 export const DARK_THEME_VARS: ThemeVars = {
-  '--gtm-bg': '#303134',
-  '--gtm-border': '#4e5256',
+  '--gtm-bg': '#363840',
+  '--gtm-border': '#52555f',
   '--gtm-text': '#e8eaed',
-  '--gtm-muted': '#bdc1c6',
-  '--gtm-surface-hover': '#3c4043',
+  '--gtm-muted': '#c2c6cc',
+  '--gtm-surface-hover': '#434650',
   '--gtm-accent': '#8ab4f8',
   '--gtm-accent-hover': '#aecbfa',
   '--gtm-accent-text': '#17181b',
