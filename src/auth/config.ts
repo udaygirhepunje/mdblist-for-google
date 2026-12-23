@@ -27,6 +27,7 @@ export const STORAGE_KEYS = {
   tokens: 'mdblist_auth_tokens',
   user: 'mdblist_user_summary',
   rateLimit: 'mdblist_rate_limit',
+  deviceSession: 'mdblist_device_code_session',
 } as const;
 
 export const CLEAR_ON_SIGN_OUT_PREFIXES = [

@@ -7,6 +7,7 @@ import type {
 import {
   createDeviceCodeAdapter,
   toAuthorizingState,
+  type ActiveDeviceAuthorization,
   type DeviceCodeAdapter,
 } from './adapters/deviceCodeAdapter';
 import { createPkceAdapter, isValidTokenResponse } from './adapters/pkceAdapter';
@@ -23,9 +24,12 @@ import {
 import { parseRateLimitHeaders, parseUserResponse } from './rateLimit';
 import {
   clearAuthStorage,
+  clearStoredDeviceSession,
+  getStoredDeviceSession,
   getStoredRateLimit,
   getStoredTokens,
   getStoredUser,
+  setStoredDeviceSession,
   setStoredRateLimit,
   setStoredTokens,
   setStoredUser,
@@ -33,11 +37,13 @@ import {
 import {
   abortableSleep,
   AuthError,
+  isCompleteIdentity,
   safeParseJson,
   toAuthErrorPayload,
   type AuthAdapter,
   type AuthDependencies,
   type OAuthErrorBody,
+  type StoredDeviceSession,
   type StoredTokens,
   type TokenResponse,
 } from './types';
@@ -51,6 +57,7 @@ export type SignOutListener = () => void | Promise<void>;
 export interface AuthService {
   getStatus(): Promise<AuthStatus>;
   getDeviceFlowState(): DeviceCodeState;
+  restoreDeviceFlowState(): Promise<DeviceCodeState>;
   signInWithPkce(): Promise<AuthStatus>;
   startDeviceCodeFlow(): Promise<DeviceCodeState>;
   cancelDeviceCodeFlow(): DeviceCodeState;
@@ -65,11 +72,29 @@ export interface AuthService {
 }
 
 export interface CreateAuthServiceOptions
-  extends Pick<AuthDependencies, 'storage' | 'identity'>,
-    Partial<Omit<AuthDependencies, 'storage' | 'identity'>> {
+  extends Pick<AuthDependencies, 'storage'>,
+    Partial<Omit<AuthDependencies, 'storage'>> {
   pkceAdapter?: AuthAdapter;
   deviceCodeAdapter?: DeviceCodeAdapter;
   onSignOut?: SignOutListener;
+}
+
+function toStoredDeviceSession(
+  clientId: string,
+  authorization: ActiveDeviceAuthorization,
+  intervalSeconds = authorization.intervalSeconds,
+): StoredDeviceSession {
+  return {
+    clientId,
+    deviceCode: authorization.deviceCode,
+    userCode: authorization.userCode,
+    verificationUri: authorization.verificationUri,
+    ...(authorization.verificationUriComplete
+      ? { verificationUriComplete: authorization.verificationUriComplete }
+      : {}),
+    expiresAt: authorization.expiresAt,
+    intervalSeconds,
+  };
 }
 
 function toStoredTokens(
@@ -114,7 +139,8 @@ export function createAuthService(
 ): AuthService {
   const deps: AuthDependencies = {
     storage: options.storage,
-    identity: options.identity,
+    identity: options.identity ?? null,
+    runtime: options.runtime ?? null,
     fetchFn: options.fetchFn ?? ((...args) => globalThis.fetch(...args)),
     now: options.now ?? (() => Date.now()),
     sleep: options.sleep ?? abortableSleep,
@@ -130,9 +156,11 @@ export function createAuthService(
     options.deviceCodeAdapter ?? createDeviceCodeAdapter();
 
   let refreshPromise: Promise<string> | null = null;
+  let pkceSupportedPromise: Promise<boolean> | null = null;
   let deviceFlowState: DeviceCodeState = { status: 'idle' };
   let deviceAbortController: AbortController | null = null;
   let deviceRunId = 0;
+  let restoreDeviceFlowPromise: Promise<DeviceCodeState> | null = null;
   const signOutListeners = new Set<SignOutListener>();
   if (options.onSignOut) {
     signOutListeners.add(options.onSignOut);
@@ -183,13 +211,36 @@ export function createAuthService(
     return deps.deviceClientId !== null && deps.deviceClientId.length > 0;
   }
 
-  function buildAuthConfigFlags(): {
+  function isPkceSupported(): Promise<boolean> {
+    if (!pkceSupportedPromise) {
+      pkceSupportedPromise = (async () => {
+        if (!isCompleteIdentity(deps.identity)) {
+          return false;
+        }
+        const getPlatformInfo = deps.runtime?.getPlatformInfo;
+        if (typeof getPlatformInfo !== 'function') {
+          return true;
+        }
+        try {
+          const info = await getPlatformInfo.call(deps.runtime);
+          return info?.os?.toLowerCase() !== 'android';
+        } catch {
+          return true;
+        }
+      })();
+    }
+    return pkceSupportedPromise;
+  }
+
+  async function buildAuthConfigFlags(): Promise<{
     clientConfigured: boolean;
     deviceClientConfigured: boolean;
-  } {
+    pkceSupported: boolean;
+  }> {
     return {
       clientConfigured: isClientConfigured(),
       deviceClientConfigured: isDeviceClientConfigured(),
+      pkceSupported: await isPkceSupported(),
     };
   }
 
@@ -213,9 +264,10 @@ export function createAuthService(
   }
 
   async function buildSignedInStatus(): Promise<AuthStatus> {
-    const [user, rateLimit] = await Promise.all([
+    const [user, rateLimit, configFlags] = await Promise.all([
       getStoredUser(deps.storage),
       getStoredRateLimit(deps.storage),
+      buildAuthConfigFlags(),
     ]);
 
     let mergedUser: UserSummary | undefined;
@@ -226,7 +278,7 @@ export function createAuthService(
     return {
       state: 'signed_in',
       ...(mergedUser ? { user: mergedUser } : {}),
-      ...buildAuthConfigFlags(),
+      ...configFlags,
     };
   }
 
@@ -235,7 +287,7 @@ export function createAuthService(
     if (!tokens) {
       return {
         state: 'signed_out',
-        ...buildAuthConfigFlags(),
+        ...(await buildAuthConfigFlags()),
       };
     }
 
@@ -253,6 +305,9 @@ export function createAuthService(
       deviceAbortController = null;
     }
     deviceFlowState = { status: 'idle' };
+    void clearStoredDeviceSession(deps.storage).catch(() => {
+      // Best-effort cleanup of persisted device code session.
+    });
     return deviceFlowState;
   }
 
@@ -458,6 +513,13 @@ export function createAuthService(
   }
 
   async function signInWithPkce(): Promise<AuthStatus> {
+    if (!(await isPkceSupported()) || !isCompleteIdentity(deps.identity)) {
+      throw new AuthError(
+        'oauth_error',
+        'Browser redirect sign-in is not supported on this platform. Use device code sign-in instead.',
+      );
+    }
+
     const clientId = requireClientId();
     cancelDeviceCodeFlow();
 
@@ -472,30 +534,13 @@ export function createAuthService(
     return completeSignIn(tokenResponse, clientId);
   }
 
-  async function startDeviceCodeFlow(): Promise<DeviceCodeState> {
-    const clientId = requireDeviceClientId();
-    cancelDeviceCodeFlow();
-
-    const runId = deviceRunId;
-    const controller = new AbortController();
-    deviceAbortController = controller;
-
-    const authorization = await deviceCodeAdapter.startAuthorization({
-      clientId,
-      fetchFn: deps.fetchFn,
-      now: deps.now,
-      signal: controller.signal,
-    });
-
-    if (runId !== deviceRunId || controller.signal.aborted) {
-      return deviceFlowState;
-    }
-
-    deviceFlowState = toAuthorizingState(
-      authorization,
-      authorization.intervalSeconds,
-      'Waiting for approval in your browser.',
-    );
+  function startDevicePolling(
+    clientId: string,
+    authorization: ActiveDeviceAuthorization,
+    runId: number,
+    controller: AbortController,
+  ): void {
+    let persistedIntervalSeconds = authorization.intervalSeconds;
 
     // Poll in the background so the popup can immediately show user_code and link.
     void deviceCodeAdapter
@@ -507,12 +552,35 @@ export function createAuthService(
         authorization,
         signal: controller.signal,
         onDeviceStateChange(nextState) {
-          if (runId === deviceRunId && !controller.signal.aborted) {
-            deviceFlowState = nextState;
+          if (runId !== deviceRunId || controller.signal.aborted) {
+            return;
+          }
+          deviceFlowState = nextState;
+          if (
+            nextState.status === 'authorizing' &&
+            nextState.intervalSeconds !== persistedIntervalSeconds
+          ) {
+            persistedIntervalSeconds = nextState.intervalSeconds;
+            void setStoredDeviceSession(
+              deps.storage,
+              toStoredDeviceSession(
+                clientId,
+                authorization,
+                nextState.intervalSeconds,
+              ),
+            ).catch(() => {
+              // Best-effort persistence of updated polling interval.
+            });
           }
         },
       })
       .then(async (tokenResponse) => {
+        if (runId !== deviceRunId || controller.signal.aborted) {
+          return;
+        }
+        await clearStoredDeviceSession(deps.storage).catch(() => {
+          // Best-effort cleanup of persisted device code session.
+        });
         if (runId !== deviceRunId || controller.signal.aborted) {
           return;
         }
@@ -522,24 +590,141 @@ export function createAuthService(
           deviceFlowState = { status: 'idle' };
         }
       })
-      .catch((error) => {
+      .catch(async (error) => {
         if (runId !== deviceRunId) {
           return;
         }
         deviceAbortController = null;
         if (error instanceof AuthError && error.code === 'cancelled') {
           deviceFlowState = { status: 'idle' };
-          return;
+        } else {
+          const payload = toAuthErrorPayload(error);
+          deviceFlowState = {
+            status: 'error',
+            code: payload.code,
+            message: payload.message,
+          };
         }
-        const payload = toAuthErrorPayload(error);
-        deviceFlowState = {
-          status: 'error',
-          code: payload.code,
-          message: payload.message,
-        };
+        await clearStoredDeviceSession(deps.storage).catch(() => {
+          // Best-effort cleanup of persisted device code session.
+        });
+      });
+  }
+
+  async function startDeviceCodeFlow(): Promise<DeviceCodeState> {
+    const clientId = requireDeviceClientId();
+    cancelDeviceCodeFlow();
+
+    const runId = deviceRunId;
+    const controller = new AbortController();
+    deviceAbortController = controller;
+
+    let authorization: ActiveDeviceAuthorization;
+    try {
+      authorization = await deviceCodeAdapter.startAuthorization({
+        clientId,
+        fetchFn: deps.fetchFn,
+        now: deps.now,
+        signal: controller.signal,
       });
 
+      if (runId !== deviceRunId || controller.signal.aborted) {
+        return deviceFlowState;
+      }
+
+      await setStoredDeviceSession(
+        deps.storage,
+        toStoredDeviceSession(clientId, authorization),
+      );
+
+      if (runId !== deviceRunId || controller.signal.aborted) {
+        await clearStoredDeviceSession(deps.storage).catch(() => {
+          // Best-effort cleanup if cancelled while persisting session.
+        });
+        return deviceFlowState;
+      }
+    } catch (error) {
+      if (runId === deviceRunId) {
+        deviceAbortController = null;
+        deviceFlowState = { status: 'idle' };
+      }
+      throw error;
+    }
+
+    deviceFlowState = toAuthorizingState(
+      authorization,
+      authorization.intervalSeconds,
+      'Waiting for approval in your browser.',
+    );
+
+    startDevicePolling(clientId, authorization, runId, controller);
     return deviceFlowState;
+  }
+
+  async function restoreDeviceFlowState(): Promise<DeviceCodeState> {
+    if (deviceAbortController !== null) {
+      return deviceFlowState;
+    }
+
+    if (restoreDeviceFlowPromise) {
+      return restoreDeviceFlowPromise;
+    }
+
+    restoreDeviceFlowPromise = (async () => {
+      try {
+        const startRunId = deviceRunId;
+        const session = await getStoredDeviceSession(deps.storage);
+
+        if (deviceAbortController !== null || startRunId !== deviceRunId) {
+          return deviceFlowState;
+        }
+
+        if (!session) {
+          return deviceFlowState;
+        }
+
+        if (deps.now() >= session.expiresAt) {
+          await clearStoredDeviceSession(deps.storage).catch(() => {
+            // Best-effort cleanup of expired device code session.
+          });
+          if (deviceAbortController === null && startRunId === deviceRunId) {
+            deviceFlowState = {
+              status: 'error',
+              code: 'expired_token',
+              message: 'Device code expired. Start a new code to sign in.',
+            };
+          }
+          return deviceFlowState;
+        }
+
+        const authorization: ActiveDeviceAuthorization = {
+          deviceCode: session.deviceCode,
+          userCode: session.userCode,
+          verificationUri: session.verificationUri,
+          ...(session.verificationUriComplete
+            ? { verificationUriComplete: session.verificationUriComplete }
+            : {}),
+          expiresAt: session.expiresAt,
+          intervalSeconds: session.intervalSeconds,
+        };
+
+        const runId = deviceRunId;
+        const controller = new AbortController();
+        deviceAbortController = controller;
+        deviceFlowState = toAuthorizingState(
+          authorization,
+          authorization.intervalSeconds,
+          'Waiting for approval in your browser.',
+        );
+
+        startDevicePolling(session.clientId, authorization, runId, controller);
+        return deviceFlowState;
+      } finally {
+        restoreDeviceFlowPromise = null;
+      }
+    })();
+
+    return restoreDeviceFlowPromise;
   }
 
   async function refreshAccount(): Promise<AuthStatus> {
@@ -547,7 +732,7 @@ export function createAuthService(
     if (!tokens) {
       return {
         state: 'signed_out',
-        ...buildAuthConfigFlags(),
+        ...(await buildAuthConfigFlags()),
       };
     }
 
@@ -589,13 +774,14 @@ export function createAuthService(
 
     return {
       state: 'signed_out',
-      ...buildAuthConfigFlags(),
+      ...(await buildAuthConfigFlags()),
     };
   }
 
   return {
     getStatus,
     getDeviceFlowState,
+    restoreDeviceFlowState,
     signInWithPkce,
     startDeviceCodeFlow,
     cancelDeviceCodeFlow,

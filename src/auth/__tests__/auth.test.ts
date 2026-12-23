@@ -21,8 +21,14 @@ import {
 } from '../pkce';
 import { parseRateLimitHeaders, parseUserResponse } from '../rateLimit';
 import { createAuthService } from '../service';
-import { getStoredRateLimit, getStoredTokens, setStoredTokens } from '../storage';
-import type { IdentityLike, StorageAreaLike } from '../types';
+import {
+  getStoredDeviceSession,
+  getStoredRateLimit,
+  getStoredTokens,
+  setStoredDeviceSession,
+  setStoredTokens,
+} from '../storage';
+import type { IdentityLike, RuntimeLike, StorageAreaLike } from '../types';
 
 function createMemoryStorage(
   initial: Record<string, unknown> = {},
@@ -201,6 +207,7 @@ describe('MDBList OAuth PKCE contracts', () => {
       state: 'signed_in',
       clientConfigured: true,
       deviceClientConfigured: false,
+      pkceSupported: true,
       user: {
         username: 'alex',
         plan: 'Supporter',
@@ -231,6 +238,7 @@ describe('MDBList OAuth PKCE contracts', () => {
       state: 'signed_out',
       clientConfigured: false,
       deviceClientConfigured: false,
+      pkceSupported: true,
     });
     await expect(service.signInWithPkce()).rejects.toMatchObject({
       code: 'unconfigured',
@@ -316,6 +324,7 @@ describe('MDBList OAuth PKCE contracts', () => {
       state: 'signed_out',
       clientConfigured: true,
       deviceClientConfigured: true,
+      pkceSupported: true,
     });
 
     await service.startDeviceCodeFlow();
@@ -647,6 +656,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       state: 'signed_out',
       clientConfigured: true,
       deviceClientConfigured: false,
+      pkceSupported: true,
     });
     expect(storage.dump()).toEqual({});
   });
@@ -689,6 +699,7 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       state: 'signed_out',
       clientConfigured: true,
       deviceClientConfigured: false,
+      pkceSupported: true,
     });
     expect(storage.dump()).toEqual({ unrelated_setting: true });
   });
@@ -771,5 +782,383 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
     );
     expect(getMdblistWatchlistUrl('  ')).toBe('https://mdblist.com/');
     expect(getMdblistWatchlistUrl(undefined)).toBe('https://mdblist.com/');
+  });
+});
+
+describe('platform PKCE capability detection', () => {
+  it('reports pkceSupported=false when identity is missing or incomplete', async () => {
+    const nullIdentityService = createAuthService({
+      storage: createMemoryStorage(),
+      identity: null,
+      fetchFn: vi.fn(),
+      clientId: 'pkce-client',
+      deviceClientId: 'device-client',
+    });
+
+    expect(await nullIdentityService.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: true,
+      deviceClientConfigured: true,
+      pkceSupported: false,
+    });
+    await expect(nullIdentityService.signInWithPkce()).rejects.toMatchObject({
+      code: 'oauth_error',
+      message:
+        'Browser redirect sign-in is not supported on this platform. Use device code sign-in instead.',
+    });
+
+    const partialIdentityService = createAuthService({
+      storage: createMemoryStorage(),
+      identity: { getRedirectURL: () => 'https://example.invalid/callback' },
+      fetchFn: vi.fn(),
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    expect(await partialIdentityService.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: false,
+      deviceClientConfigured: true,
+      pkceSupported: false,
+    });
+    await expect(partialIdentityService.signInWithPkce()).rejects.toMatchObject({
+      code: 'oauth_error',
+      message:
+        'Browser redirect sign-in is not supported on this platform. Use device code sign-in instead.',
+    });
+  });
+
+  it('reports pkceSupported=false on Android, memoizes platform info, and guards signInWithPkce', async () => {
+    const getPlatformInfo = vi.fn(async () => ({ os: 'android' }));
+    const launchWebAuthFlow = vi.fn(async () => undefined);
+    const runtime: RuntimeLike = { getPlatformInfo };
+
+    const service = createAuthService({
+      storage: createMemoryStorage(),
+      identity: {
+        getRedirectURL: () => 'https://ext-id.chromiumapp.org/callback',
+        launchWebAuthFlow,
+      },
+      runtime,
+      fetchFn: vi.fn(),
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    expect(await service.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: false,
+      deviceClientConfigured: true,
+      pkceSupported: false,
+    });
+    await expect(service.signInWithPkce()).rejects.toMatchObject({
+      code: 'oauth_error',
+      message:
+        'Browser redirect sign-in is not supported on this platform. Use device code sign-in instead.',
+    });
+    expect(launchWebAuthFlow).not.toHaveBeenCalled();
+    expect(getPlatformInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to identity feature check when runtime.getPlatformInfo throws or is absent', async () => {
+    const throwingRuntime: RuntimeLike = {
+      getPlatformInfo: vi.fn(async () => {
+        throw new Error('unsupported');
+      }),
+    };
+
+    const service = createAuthService({
+      storage: createMemoryStorage(),
+      identity: createFakeIdentity(() => undefined),
+      runtime: throwingRuntime,
+      fetchFn: vi.fn(),
+      clientId: 'pkce-client',
+      deviceClientId: null,
+    });
+
+    expect(await service.getStatus()).toEqual({
+      state: 'signed_out',
+      clientConfigured: true,
+      deviceClientConfigured: false,
+      pkceSupported: true,
+    });
+  });
+});
+
+describe('suspend-safe device code session persistence', () => {
+  it('persists session on start, restores across fresh service instances with single-flight polling, and clears on approval', async () => {
+    const storage = createMemoryStorage();
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+
+    let releaseFirstPoll: (() => void) | null = null;
+    const firstService = createAuthService({
+      storage,
+      identity: null,
+      fetchFn: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === MDBLIST_DEVICE_AUTH_URL) {
+          return jsonResponse({
+            device_code: 'dev-persist-1',
+            user_code: 'SUSP-1234',
+            verification_uri: 'https://mdblist.com/oauth/device/',
+            verification_uri_complete:
+              'https://mdblist.com/oauth/device/?code=SUSP-1234',
+            expires_in: 600,
+            interval: 5,
+          });
+        }
+        throw new Error(`Unexpected URL on first service: ${url}`);
+      }),
+      now: () => nowMs,
+      sleep: () =>
+        new Promise<void>((resolve) => {
+          releaseFirstPoll = resolve;
+        }),
+      clientId: null,
+      deviceClientId: 'device-client-android',
+    });
+
+    const initialState = await firstService.startDeviceCodeFlow();
+    expect(initialState).toMatchObject({
+      status: 'authorizing',
+      userCode: 'SUSP-1234',
+      intervalSeconds: 5,
+    });
+
+    const persisted = await getStoredDeviceSession(storage);
+    expect(persisted).toEqual({
+      clientId: 'device-client-android',
+      deviceCode: 'dev-persist-1',
+      userCode: 'SUSP-1234',
+      verificationUri: 'https://mdblist.com/oauth/device/',
+      verificationUriComplete: 'https://mdblist.com/oauth/device/?code=SUSP-1234',
+      expiresAt: nowMs + 600 * 1000,
+      intervalSeconds: 5,
+    });
+
+    // Simulate background page eviction: create a fresh service against the same storage.
+    let tokenPollCount = 0;
+    const resumedService = createAuthService({
+      storage,
+      identity: null,
+      fetchFn: vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url === MDBLIST_TOKEN_URL) {
+          tokenPollCount += 1;
+          const params = new URLSearchParams(String(init?.body ?? ''));
+          expect(params.get('client_id')).toBe('device-client-android');
+          expect(params.get('device_code')).toBe('dev-persist-1');
+          if (tokenPollCount === 1) {
+            return jsonResponse({ error: 'slow_down' }, 400);
+          }
+          return jsonResponse({
+            access_token: 'resumed-access-token',
+            refresh_token: 'resumed-refresh-token',
+            expires_in: 3600,
+          });
+        }
+        if (url === MDBLIST_USER_URL) {
+          return jsonResponse({ username: 'mobile_user', is_supporter: true });
+        }
+        throw new Error(`Unexpected URL on resumed service: ${url}`);
+      }),
+      now: () => nowMs + 10_000,
+      sleep: async () => {},
+      clientId: null,
+      deviceClientId: 'device-client-android',
+    });
+
+    // Concurrent calls must only start one polling loop.
+    const [restoredA, restoredB] = await Promise.all([
+      resumedService.restoreDeviceFlowState(),
+      resumedService.restoreDeviceFlowState(),
+    ]);
+
+    expect(restoredA).toMatchObject({ status: 'authorizing', userCode: 'SUSP-1234' });
+    expect(restoredB).toMatchObject({ status: 'authorizing', userCode: 'SUSP-1234' });
+
+    await vi.waitFor(async () => {
+      expect((await getStoredTokens(storage))?.accessToken).toBe(
+        'resumed-access-token',
+      );
+    });
+
+    expect(tokenPollCount).toBe(2);
+    expect((await getStoredTokens(storage))?.clientId).toBe('device-client-android');
+    expect(await getStoredDeviceSession(storage)).toBeNull();
+    expect(resumedService.getDeviceFlowState()).toEqual({ status: 'idle' });
+    expect(releaseFirstPoll).not.toBeNull();
+    firstService.cancelDeviceCodeFlow();
+  });
+
+  it('persists updated intervalSeconds on slow_down', async () => {
+    const storage = createMemoryStorage();
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    let pollCount = 0;
+    let releaseSecondSleep: (() => void) | null = null;
+
+    const service = createAuthService({
+      storage,
+      identity: null,
+      fetchFn: vi.fn(async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === MDBLIST_DEVICE_AUTH_URL) {
+          return jsonResponse({
+            device_code: 'dev-slow',
+            user_code: 'SLOW-5678',
+            verification_uri: 'https://mdblist.com/oauth/device/',
+            expires_in: 600,
+            interval: 5,
+          });
+        }
+        if (url === MDBLIST_TOKEN_URL) {
+          pollCount += 1;
+          return jsonResponse({ error: 'slow_down' }, 400);
+        }
+        throw new Error(`Unexpected URL: ${url}`);
+      }),
+      now: () => nowMs,
+      sleep: async () => {
+        if (pollCount >= 1) {
+          await new Promise<void>((resolve) => {
+            releaseSecondSleep = resolve;
+          });
+        }
+      },
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    await service.startDeviceCodeFlow();
+    await vi.waitFor(async () => {
+      expect((await getStoredDeviceSession(storage))?.intervalSeconds).toBe(10);
+    });
+    expect(releaseSecondSleep).not.toBeNull();
+    service.cancelDeviceCodeFlow();
+  });
+
+  it('clears storage and returns expired_token when restoring an expired session', async () => {
+    const storage = createMemoryStorage();
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+    await setStoredDeviceSession(storage, {
+      clientId: 'device-client',
+      deviceCode: 'expired-code',
+      userCode: 'EXPR-0001',
+      verificationUri: 'https://mdblist.com/oauth/device/',
+      expiresAt: nowMs - 1_000,
+      intervalSeconds: 5,
+    });
+
+    const fetchFn = vi.fn();
+    const service = createAuthService({
+      storage,
+      identity: null,
+      fetchFn,
+      now: () => nowMs,
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    const state = await service.restoreDeviceFlowState();
+    expect(state).toEqual({
+      status: 'error',
+      code: 'expired_token',
+      message: 'Device code expired. Start a new code to sign in.',
+    });
+    expect(await getStoredDeviceSession(storage)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('clears persisted device session on cancel, denial/error, and sign-out', async () => {
+    const storage = createMemoryStorage();
+    const nowMs = Date.UTC(2026, 11, 23, 12, 0, 0);
+
+    // 1. Cancellation clears persisted session.
+    const cancelService = createAuthService({
+      storage,
+      identity: null,
+      fetchFn: vi.fn(async () =>
+        jsonResponse({
+          device_code: 'cancel-code',
+          user_code: 'CNCL-1111',
+          verification_uri: 'https://mdblist.com/oauth/device/',
+          expires_in: 600,
+          interval: 5,
+        }),
+      ),
+      now: () => nowMs,
+      sleep: (_ms, signal) =>
+        new Promise<void>((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true,
+          });
+        }),
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    await cancelService.startDeviceCodeFlow();
+    expect(await getStoredDeviceSession(storage)).not.toBeNull();
+    cancelService.cancelDeviceCodeFlow();
+    await vi.waitFor(async () => {
+      expect(await getStoredDeviceSession(storage)).toBeNull();
+    });
+
+    // 2. Denial clears persisted session.
+    const denyService = createAuthService({
+      storage,
+      identity: null,
+      fetchFn: vi.fn(async (input: string | URL | Request) => {
+        if (String(input) === MDBLIST_DEVICE_AUTH_URL) {
+          return jsonResponse({
+            device_code: 'deny-code',
+            user_code: 'DENY-2222',
+            verification_uri: 'https://mdblist.com/oauth/device/',
+            expires_in: 600,
+            interval: 5,
+          });
+        }
+        return jsonResponse({ error: 'access_denied' }, 400);
+      }),
+      now: () => nowMs,
+      sleep: async () => {},
+      clientId: null,
+      deviceClientId: 'device-client',
+    });
+
+    await denyService.startDeviceCodeFlow();
+    await vi.waitFor(() => {
+      expect(denyService.getDeviceFlowState()).toMatchObject({
+        status: 'error',
+        code: 'access_denied',
+      });
+    });
+    expect(await getStoredDeviceSession(storage)).toBeNull();
+
+    // 3. Sign-out clears persisted session.
+    await setStoredDeviceSession(storage, {
+      clientId: 'device-client',
+      deviceCode: 'signout-code',
+      userCode: 'OUTT-3333',
+      verificationUri: 'https://mdblist.com/oauth/device/',
+      expiresAt: nowMs + 600_000,
+      intervalSeconds: 5,
+    });
+    await denyService.signOut();
+    expect(await getStoredDeviceSession(storage)).toBeNull();
+  });
+
+  it('rejects malformed or non-HTTPS stored device sessions', async () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEYS.deviceSession]: {
+        clientId: 'device-client',
+        deviceCode: 'bad-code',
+        userCode: 'BADU-0000',
+        verificationUri: 'http://insecure.example/oauth/device/',
+        expiresAt: Date.now() + 60_000,
+        intervalSeconds: 5,
+      },
+    });
+    expect(await getStoredDeviceSession(storage)).toBeNull();
   });
 });
