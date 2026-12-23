@@ -12,6 +12,7 @@ import {
   type PingResponse,
 } from '../shared/messages';
 import type { AuthStatus, DeviceCodeState } from '../shared/types';
+import { getSettings, setSettings } from '../shared/settings';
 
 const OPEN_POPUP_FALLBACK_MESSAGE =
   'Click the Google to MDBList icon in your browser toolbar to sign in.';
@@ -109,6 +110,14 @@ export default defineBackground(() => {
 
       case 'AUTH_OPEN_POPUP': {
         return tryOpenPopup();
+      }
+
+      case 'SETTINGS_GET': {
+        return getSettings(browser.storage.local);
+      }
+
+      case 'SETTINGS_UPDATE': {
+        return setSettings(browser.storage.local, message.payload);
       }
 
       case 'MEDIA_LOOKUP': {

@@ -102,7 +102,7 @@ body {
 }
 
 .account-row dt {
-  color: #71717a;
+  color: #52525b;
   font-weight: 500;
 }
 
@@ -203,6 +203,79 @@ body {
   background: #f4f4f5;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.popup-settings {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #e4e4e7;
+}
+
+.popup-section-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #52525b;
+}
+
+.popup-setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.popup-checkbox {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: #1d4ed8;
+  cursor: pointer;
+}
+
+.popup-checkbox:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.popup-checkbox:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.popup-setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.popup-setting-label {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: #18181b;
+  cursor: pointer;
+}
+
+.popup-setting-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #52525b;
+}
+
 @media (prefers-color-scheme: dark) {
   body {
     background: #18181b;
@@ -246,6 +319,10 @@ body {
     color: #f4f4f5;
   }
 
+  .btn:focus-visible {
+    outline-color: #60a5fa;
+  }
+
   .btn-primary {
     background: #2563eb;
   }
@@ -264,5 +341,29 @@ body {
   .btn-secondary:hover:not(:disabled),
   .btn-inline:hover:not(:disabled) {
     background: #3f3f46;
+  }
+
+  .popup-settings {
+    border-top-color: #3f3f46;
+  }
+
+  .popup-section-title {
+    color: #a1a1aa;
+  }
+
+  .popup-checkbox {
+    accent-color: #60a5fa;
+  }
+
+  .popup-checkbox:focus-visible {
+    outline-color: #60a5fa;
+  }
+
+  .popup-setting-label {
+    color: #f4f4f5;
+  }
+
+  .popup-setting-desc {
+    color: #b4b4bc;
   }
 }

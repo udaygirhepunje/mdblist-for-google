@@ -1,4 +1,4 @@
-import { useRef } from 'preact/hooks';
+import { useId, useRef } from 'preact/hooks';
 import type {
   MdblistErrorPayload,
   MediaCandidate,
@@ -18,6 +18,7 @@ export interface PickerState {
 }
 
 export type WatchlistCardState =
+  | { kind: 'lazy' }
   | { kind: 'loading' }
   | { kind: 'unauthenticated'; signInHint?: string }
   | {
@@ -53,6 +54,7 @@ export interface WatchlistCardProps {
   onToggleWatchlist: (action: WatchlistAction, candidate: MediaCandidate) => void;
   onSignInClick: () => void;
   onDismissError: () => void;
+  onCheckClick?: () => void;
   onOpenPicker?: (mode: PickerOpenMode) => void;
   onClosePicker?: (restoreFocus?: boolean) => void;
   onSearchPicker?: (query: string) => void;
@@ -131,12 +133,15 @@ export function WatchlistCard({
   onToggleWatchlist,
   onSignInClick,
   onDismissError,
+  onCheckClick,
   onOpenPicker,
   onClosePicker,
   onSearchPicker,
   onSelectCandidate,
 }: WatchlistCardProps) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const primaryActionRef = useRef<HTMLButtonElement | null>(null);
+  const pickerId = `gtm-picker-${useId()}`;
 
   const handleClosePicker = (restoreFocus?: boolean) => {
     onClosePicker?.(restoreFocus);
@@ -154,33 +159,77 @@ export function WatchlistCard({
     });
   };
 
+  const handleAlertKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      onDismissError();
+      queueMicrotask(() => {
+        primaryActionRef.current?.focus();
+      });
+    }
+  };
+
   let announcement = '';
-  if (state.kind === 'loading') {
+  if (state.kind === 'lazy') {
+    announcement = 'Automatic lookup is turned off. Click Check MDBList to look up this title.';
+  } else if (state.kind === 'loading') {
     announcement = 'Checking MDBList.';
+  } else if (state.kind === 'unauthenticated') {
+    announcement = 'Sign in to MDBList to check your watchlist.';
   } else if (state.kind === 'saving') {
     announcement =
       state.pendingAction === 'add'
         ? 'Adding to MDBList watchlist.'
         : 'Removing from MDBList watchlist.';
+  } else if (state.kind === 'ready') {
+    announcement = `${state.candidate.title} is ready to add to your MDBList watchlist.`;
   } else if (state.kind === 'in_watchlist') {
     announcement = `${state.candidate.title} is in your MDBList watchlist.`;
   } else if (state.kind === 'ambiguous') {
     announcement = `${state.candidates.length} matches found on MDBList.`;
+  } else if (state.kind === 'needs_search') {
+    announcement = 'No IMDb ID found on this page.';
   } else if (state.kind === 'not_found') {
     announcement = 'Not found on MDBList.';
   }
 
+  const isBusy = state.kind === 'loading' || state.kind === 'saving';
   const showPicker =
     Boolean(picker?.open) &&
+    state.kind !== 'lazy' &&
     state.kind !== 'loading' &&
     state.kind !== 'saving' &&
     state.kind !== 'unauthenticated';
 
   return (
-    <div class="gtm-card" data-state={state.kind}>
-      <span class="gtm-sr-only" aria-live="polite">
+    <div
+      class="gtm-card"
+      role="region"
+      aria-label="MDBList watchlist"
+      aria-busy={isBusy ? 'true' : undefined}
+      data-state={state.kind}
+    >
+      <span class="gtm-sr-only" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>
+
+      {state.kind === 'lazy' ? (
+        <>
+          <div class="gtm-header">
+            <p class="gtm-brand">MDBList watchlist</p>
+          </div>
+          <p class="gtm-meta">Automatic lookup is turned off.</p>
+          <button
+            type="button"
+            class="gtm-btn gtm-btn-secondary"
+            aria-label="Check MDBList for this title"
+            onClick={onCheckClick}
+          >
+            Check MDBList
+          </button>
+        </>
+      ) : null}
 
       {state.kind === 'loading' ? (
         <>
@@ -217,8 +266,10 @@ export function WatchlistCard({
         <>
           <CandidateDetails candidate={state.candidate} />
           <button
+            ref={primaryActionRef}
             type="button"
             class="gtm-btn gtm-btn-primary"
+            aria-label={`Add ${state.candidate.title} to MDBList watchlist`}
             onClick={() => onToggleWatchlist('add', state.candidate)}
           >
             <PlusIcon />
@@ -231,17 +282,20 @@ export function WatchlistCard({
               class="gtm-link-btn"
               data-gtm-picker-trigger="true"
               aria-expanded={showPicker}
+              aria-haspopup="dialog"
+              aria-controls={showPicker ? pickerId : undefined}
               onClick={() => onOpenPicker('wrong_match')}
             >
               Wrong match?
             </button>
           ) : null}
           {state.inlineError ? (
-            <div class="gtm-alert" role="alert">
+            <div class="gtm-alert" role="alert" onKeyDown={handleAlertKeyDown}>
               <span>{state.inlineError.message}</span>
               <button
                 type="button"
                 class="gtm-dismiss-btn"
+                aria-label="Dismiss error"
                 onClick={onDismissError}
               >
                 Dismiss
@@ -265,9 +319,10 @@ export function WatchlistCard({
         <>
           <CandidateDetails candidate={state.candidate} />
           <button
+            ref={primaryActionRef}
             type="button"
             class="gtm-btn gtm-btn-saved"
-            aria-label="In MDBList watchlist. Click to remove."
+            aria-label={`In MDBList watchlist. Remove ${state.candidate.title} from watchlist.`}
             onClick={() => onToggleWatchlist('remove', state.candidate)}
           >
             <span class="gtm-saved-default">
@@ -285,17 +340,20 @@ export function WatchlistCard({
               class="gtm-link-btn"
               data-gtm-picker-trigger="true"
               aria-expanded={showPicker}
+              aria-haspopup="dialog"
+              aria-controls={showPicker ? pickerId : undefined}
               onClick={() => onOpenPicker('wrong_match')}
             >
               Wrong match?
             </button>
           ) : null}
           {state.inlineError ? (
-            <div class="gtm-alert" role="alert">
+            <div class="gtm-alert" role="alert" onKeyDown={handleAlertKeyDown}>
               <span>{state.inlineError.message}</span>
               <button
                 type="button"
                 class="gtm-dismiss-btn"
+                aria-label="Dismiss error"
                 onClick={onDismissError}
               >
                 Dismiss
@@ -337,6 +395,8 @@ export function WatchlistCard({
             class="gtm-btn gtm-btn-primary"
             data-gtm-picker-trigger="true"
             aria-expanded={showPicker}
+            aria-haspopup="dialog"
+            aria-controls={showPicker ? pickerId : undefined}
             onClick={() => onOpenPicker?.('ambiguous')}
           >
             Choose match ({state.candidates.length})
@@ -357,6 +417,8 @@ export function WatchlistCard({
               class="gtm-btn gtm-btn-secondary"
               data-gtm-picker-trigger="true"
               aria-expanded={showPicker}
+              aria-haspopup="dialog"
+              aria-controls={showPicker ? pickerId : undefined}
               onClick={() => onOpenPicker('manual_search')}
             >
               Search MDBList
@@ -378,6 +440,8 @@ export function WatchlistCard({
               class="gtm-btn gtm-btn-secondary"
               data-gtm-picker-trigger="true"
               aria-expanded={showPicker}
+              aria-haspopup="dialog"
+              aria-controls={showPicker ? pickerId : undefined}
               onClick={() => onOpenPicker('manual_search')}
             >
               Search MDBList
@@ -409,6 +473,7 @@ export function WatchlistCard({
 
       {showPicker && picker && onSearchPicker && onSelectCandidate ? (
         <DisambiguationPicker
+          id={pickerId}
           initialQuery={picker.query}
           candidates={picker.candidates}
           isSearching={picker.isSearching}

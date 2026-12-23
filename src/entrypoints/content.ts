@@ -17,6 +17,12 @@ import {
 import { browser } from '../shared/browser';
 import { GOOGLE_SEARCH_MATCH_PATTERNS } from '../shared/googleDomains';
 import type { AuthOpenPopupResult } from '../shared/messages';
+import {
+  DEFAULT_SETTINGS,
+  SETTINGS_STORAGE_KEY,
+  normalizeSettings,
+  type ExtensionSettings,
+} from '../shared/settings';
 import type {
   MediaCandidate,
   MediaLookupResult,
@@ -127,12 +133,57 @@ export default defineContentScript({
     let activeIdentity: MediaIdentity | null = null;
     let activeState: WatchlistCardState = { kind: 'loading' };
     let pickerState: PickerState = createClosedPickerState();
+    let cachedSettings: ExtensionSettings = { ...DEFAULT_SETTINGS };
 
     const isCurrentRequest = (seq: number, identity: MediaIdentity): boolean =>
       !disposed &&
       seq === requestSeq &&
       activeHandle !== null &&
       isSameMediaIdentity(activeIdentity, identity);
+
+    const readSettings = async (): Promise<ExtensionSettings> => {
+      try {
+        const result = (await browser.runtime.sendMessage({
+          type: 'SETTINGS_GET',
+        })) as ExtensionSettings | undefined;
+        cachedSettings = normalizeSettings(result);
+      } catch {
+        // Keep last known settings if reading fails.
+      }
+      return cachedSettings;
+    };
+
+    const handleStorageChange = (
+      changes: Record<string, { newValue?: unknown }>,
+      areaName: string,
+    ): void => {
+      if (areaName !== 'local' || !(SETTINGS_STORAGE_KEY in changes)) {
+        return;
+      }
+      cachedSettings = normalizeSettings(changes[SETTINGS_STORAGE_KEY]?.newValue);
+    };
+
+    const storageOnChanged = (
+      browser as unknown as {
+        storage?: {
+          onChanged?: {
+            addListener?: (
+              fn: (
+                changes: Record<string, { newValue?: unknown }>,
+                areaName: string,
+              ) => void,
+            ) => void;
+            removeListener?: (
+              fn: (
+                changes: Record<string, { newValue?: unknown }>,
+                areaName: string,
+              ) => void,
+            ) => void;
+          };
+        };
+      }
+    ).storage?.onChanged;
+    storageOnChanged?.addListener?.(handleStorageChange);
 
     const renderCurrent = (): void => {
       if (!activeHandle || disposed) {
@@ -146,6 +197,7 @@ export default defineContentScript({
           onToggleWatchlist: handleToggleWatchlist,
           onSignInClick: handleSignInClick,
           onDismissError: handleDismissError,
+          onCheckClick: handleCheckClick,
           onOpenPicker: handleOpenPicker,
           onClosePicker: handleClosePicker,
           onSearchPicker: handleSearchPicker,
@@ -465,6 +517,61 @@ export default defineContentScript({
         });
     };
 
+    const runMediaLookup = (
+      handle: MountedCardHandle,
+      seq: number,
+      identity: MediaIdentity,
+    ): void => {
+      renderState({ kind: 'loading' });
+
+      void (browser.runtime.sendMessage({
+        type: 'MEDIA_LOOKUP',
+        payload: {
+          title: handle.media.title,
+          ...(handle.media.year !== undefined ? { year: handle.media.year } : {}),
+          ...(handle.media.imdbId ? { imdbId: handle.media.imdbId } : {}),
+          mediaTypeHint: handle.media.mediaType,
+        },
+      }) as Promise<MediaLookupResult>)
+        .then((result) => {
+          if (!isCurrentRequest(seq, identity)) {
+            return;
+          }
+          const nextState = mapLookupResultToCardState(result);
+          if (!nextState) {
+            // Unexpected episode/season response: hide and remove the card.
+            render(null, handle.container);
+            handle.unmount();
+            activeHandle = null;
+            activeIdentity = null;
+            return;
+          }
+          renderState(nextState);
+        })
+        .catch(() => {
+          if (!isCurrentRequest(seq, identity)) {
+            return;
+          }
+          renderState({
+            kind: 'error',
+            error: {
+              kind: 'network',
+              message: 'Could not reach MDBList. Check your connection and try again.',
+            },
+          });
+        });
+    };
+
+    const handleCheckClick = (): void => {
+      if (!activeHandle || !activeIdentity || disposed) {
+        return;
+      }
+      requestSeq += 1;
+      searchSeq += 1;
+      pickerState = createClosedPickerState();
+      runMediaLookup(activeHandle, requestSeq, activeIdentity);
+    };
+
     const unmountActiveCard = (): void => {
       searchSeq += 1;
       pickerState = createClosedPickerState();
@@ -490,44 +597,17 @@ export default defineContentScript({
 
         activeHandle = handle;
         activeIdentity = identity;
-        renderState({ kind: 'loading' });
 
-        void (browser.runtime.sendMessage({
-          type: 'MEDIA_LOOKUP',
-          payload: {
-            title: handle.media.title,
-            ...(handle.media.year !== undefined ? { year: handle.media.year } : {}),
-            ...(handle.media.imdbId ? { imdbId: handle.media.imdbId } : {}),
-            mediaTypeHint: handle.media.mediaType,
-          },
-        }) as Promise<MediaLookupResult>)
-          .then((result) => {
-            if (!isCurrentRequest(seq, identity)) {
-              return;
-            }
-            const nextState = mapLookupResultToCardState(result);
-            if (!nextState) {
-              // Unexpected episode/season response: hide and remove the card.
-              render(null, handle.container);
-              handle.unmount();
-              activeHandle = null;
-              activeIdentity = null;
-              return;
-            }
-            renderState(nextState);
-          })
-          .catch(() => {
-            if (!isCurrentRequest(seq, identity)) {
-              return;
-            }
-            renderState({
-              kind: 'error',
-              error: {
-                kind: 'network',
-                message: 'Could not reach MDBList. Check your connection and try again.',
-              },
-            });
-          });
+        void readSettings().then((settings) => {
+          if (!isCurrentRequest(seq, identity)) {
+            return;
+          }
+          if (settings.lazyLookup) {
+            renderState({ kind: 'lazy' });
+            return;
+          }
+          runMediaLookup(handle, seq, identity);
+        });
       },
       onCleared() {
         requestSeq += 1;
@@ -538,6 +618,7 @@ export default defineContentScript({
     ctx.onInvalidated(() => {
       disposed = true;
       requestSeq += 1;
+      storageOnChanged?.removeListener?.(handleStorageChange);
       unmountActiveCard();
       controller.stop();
     });

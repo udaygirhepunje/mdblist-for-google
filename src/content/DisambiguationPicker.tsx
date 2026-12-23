@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { MdblistErrorPayload, MediaCandidate } from '../shared/types';
 
 export interface DisambiguationPickerProps {
+  id?: string;
   initialQuery: string;
   candidates: MediaCandidate[];
   isSearching?: boolean;
@@ -48,6 +49,7 @@ function isSafePosterUrl(url: string | undefined): url is string {
 }
 
 export function DisambiguationPicker({
+  id,
   initialQuery,
   candidates,
   isSearching = false,
@@ -195,11 +197,13 @@ export function DisambiguationPicker({
 
   return (
     <div
+      id={id}
       ref={dialogRef}
       class="gtm-picker"
       role="dialog"
       aria-modal="false"
       aria-label={heading}
+      aria-busy={isSearching ? 'true' : undefined}
       onKeyDown={handleKeyDown}
     >
       <div class="gtm-picker-header">
@@ -218,9 +222,12 @@ export function DisambiguationPicker({
         <input
           ref={inputRef}
           type="search"
+          role="combobox"
           class="gtm-picker-input"
           value={query}
           aria-label="Search MDBList"
+          aria-autocomplete="list"
+          aria-expanded={!isSearching && !error && candidates.length > 0}
           aria-controls={listboxId}
           aria-activedescendant={activeDescendant}
           placeholder="Title"
@@ -239,7 +246,7 @@ export function DisambiguationPicker({
       </form>
 
       {isSearching ? (
-        <div class="gtm-status-row gtm-picker-empty">
+        <div class="gtm-status-row gtm-picker-empty" role="status" aria-live="polite">
           <span class="gtm-spinner" aria-hidden="true" />
           <span>Searching MDBList...</span>
         </div>
@@ -322,6 +329,7 @@ export function DisambiguationPicker({
                       href={getMdblistItemUrl(candidate)}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={`Open ${candidate.title} on MDBList (opens in new tab)`}
                       onClick={(event) => event.stopPropagation()}
                     >
                       Open on MDBList

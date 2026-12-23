@@ -5,42 +5,84 @@ export const CARD_CONTAINER_ATTRIBUTE = 'data-mdblist-card-root';
 
 const handlesByDocument = new WeakMap<Document, MountedCardHandle>();
 
+export interface ThemeVars {
+  '--gtm-bg': string;
+  '--gtm-border': string;
+  '--gtm-text': string;
+  '--gtm-muted': string;
+  '--gtm-surface-hover': string;
+  '--gtm-accent': string;
+  '--gtm-accent-hover': string;
+  '--gtm-accent-text': string;
+  '--gtm-focus': string;
+  '--gtm-danger': string;
+  '--gtm-success': string;
+  '--gtm-shadow': string;
+}
+
+export const LIGHT_THEME_VARS: ThemeVars = {
+  '--gtm-bg': '#ffffff',
+  '--gtm-border': '#dadce0',
+  '--gtm-text': '#202124',
+  '--gtm-muted': '#5f6368',
+  '--gtm-surface-hover': '#f1f3f4',
+  '--gtm-accent': '#1765cc',
+  '--gtm-accent-hover': '#1558b0',
+  '--gtm-accent-text': '#ffffff',
+  '--gtm-focus': '#1765cc',
+  '--gtm-danger': '#c5221f',
+  '--gtm-success': '#137333',
+  '--gtm-shadow': '0 1px 2px rgba(60, 64, 67, 0.1)',
+};
+
+export const DARK_THEME_VARS: ThemeVars = {
+  '--gtm-bg': '#202124',
+  '--gtm-border': '#4e5256',
+  '--gtm-text': '#e8eaed',
+  '--gtm-muted': '#b0b5ba',
+  '--gtm-surface-hover': '#303134',
+  '--gtm-accent': '#8ab4f8',
+  '--gtm-accent-hover': '#aecbfa',
+  '--gtm-accent-text': '#17181b',
+  '--gtm-focus': '#aecbfa',
+  '--gtm-danger': '#f28b82',
+  '--gtm-success': '#81c995',
+  '--gtm-shadow': '0 2px 6px rgba(0, 0, 0, 0.4)',
+};
+
+function formatCssVars(vars: ThemeVars): string {
+  return Object.entries(vars)
+    .map(([key, value]) => `  ${key}: ${value};`)
+    .join('\n');
+}
+
 const CARD_SHELL_STYLES = `
 :host {
   all: initial;
   display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   margin: 0 0 12px 0;
   font-family: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   color-scheme: light;
-  --gtm-bg: #ffffff;
-  --gtm-border: #dadce0;
-  --gtm-text: #202124;
-  --gtm-muted: #5f6368;
-  --gtm-surface-hover: #f1f3f4;
-  --gtm-accent: #1a73e8;
-  --gtm-accent-text: #ffffff;
-  --gtm-danger: #d93025;
-  --gtm-success: #188038;
-  --gtm-shadow: 0 1px 2px rgba(60, 64, 67, 0.08);
+${formatCssVars(LIGHT_THEME_VARS)}
 }
 
 :host([data-theme="dark"]) {
   color-scheme: dark;
-  --gtm-bg: #202124;
-  --gtm-border: #3c4043;
-  --gtm-text: #e8eaed;
-  --gtm-muted: #9aa0a6;
-  --gtm-surface-hover: #303134;
-  --gtm-accent: #8ab4f8;
-  --gtm-accent-text: #202124;
-  --gtm-danger: #f28b82;
-  --gtm-success: #81c995;
-  --gtm-shadow: none;
+${formatCssVars(DARK_THEME_VARS)}
+}
+
+:host([data-placement="inline"]) {
+  margin: 8px 0 12px 0;
+  max-width: min(100%, 420px);
 }
 
 .gtm-card {
   box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   padding: 12px 14px;
   border: 1px solid var(--gtm-border);
   border-radius: 12px;
@@ -82,6 +124,17 @@ export function detectGoogleTheme(doc: Document = document): 'light' | 'dark' {
     return 'dark';
   }
 
+  const rootDarkAttr = doc.documentElement?.getAttribute('data-darkmode');
+  const bodyDarkAttr = doc.body?.getAttribute('data-darkmode');
+  if (
+    rootDarkAttr === 'true' ||
+    rootDarkAttr === '1' ||
+    bodyDarkAttr === 'true' ||
+    bodyDarkAttr === '1'
+  ) {
+    return 'dark';
+  }
+
   const win = doc.defaultView;
   if (win && typeof win.getComputedStyle === 'function' && doc.body) {
     const bodyStyle = win.getComputedStyle(doc.body);
@@ -89,19 +142,26 @@ export function detectGoogleTheme(doc: Document = document): 'light' | 'dark' {
     if (bodyBg !== null) {
       return bodyBg < 0.45 ? 'dark' : 'light';
     }
-    if (doc.documentElement) {
-      const htmlBg = parseRgbLuminance(win.getComputedStyle(doc.documentElement).backgroundColor);
+    const htmlStyle = doc.documentElement
+      ? win.getComputedStyle(doc.documentElement)
+      : null;
+    if (htmlStyle) {
+      const htmlBg = parseRgbLuminance(htmlStyle.backgroundColor);
       if (htmlBg !== null) {
         return htmlBg < 0.45 ? 'dark' : 'light';
       }
     }
-    const cs = (bodyStyle.colorScheme ?? '').toLowerCase();
-    if (cs === 'dark') {
+    const bodyCs = (bodyStyle.colorScheme ?? '').toLowerCase();
+    const htmlCs = (htmlStyle?.colorScheme ?? '').toLowerCase();
+    if (bodyCs === 'dark' || htmlCs === 'dark') {
       return 'dark';
     }
   }
 
-  if (doc.body?.getAttribute('data-theme') === 'dark' || doc.documentElement?.getAttribute('data-theme') === 'dark') {
+  if (
+    doc.body?.getAttribute('data-theme') === 'dark' ||
+    doc.documentElement?.getAttribute('data-theme') === 'dark'
+  ) {
     return 'dark';
   }
 
@@ -236,14 +296,18 @@ export function mountCard(
     host.setAttribute('data-theme', theme);
   }
 
-  if (media.mountAnchor.placement === 'after') {
+  const isInline = media.mountAnchor.placement === 'after';
+  host.setAttribute('data-placement', isInline ? 'inline' : 'sidebar');
+  if (isInline) {
     host.style.marginTop = '8px';
     host.style.marginBottom = '12px';
-    host.style.maxWidth = '420px';
+    host.style.maxWidth = 'min(100%, 420px)';
+    host.style.width = '100%';
   } else {
     host.style.marginTop = '0';
     host.style.marginBottom = '12px';
-    host.style.maxWidth = '';
+    host.style.maxWidth = '100%';
+    host.style.width = '100%';
   }
 
   placeHostAtAnchor(host, media.mountAnchor);

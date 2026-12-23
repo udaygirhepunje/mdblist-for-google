@@ -1,17 +1,26 @@
 export const WATCHLIST_CARD_STYLE_ATTR = 'data-gtm-watchlist-styles';
 
 export const WATCHLIST_CARD_STYLES = `
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 .gtm-card {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .gtm-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
 }
 
 .gtm-brand {
@@ -76,7 +85,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-btn:focus-visible {
-  outline: 2px solid var(--gtm-accent);
+  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
   outline-offset: 2px;
 }
 
@@ -91,7 +100,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-btn-primary:hover:not(:disabled) {
-  filter: brightness(0.94);
+  background: var(--gtm-accent-hover, var(--gtm-accent));
 }
 
 .gtm-btn-secondary {
@@ -178,7 +187,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-dismiss-btn:focus-visible {
-  outline: 2px solid var(--gtm-accent);
+  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -229,7 +238,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-link-btn:focus-visible {
-  outline: 2px solid var(--gtm-accent);
+  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -295,9 +304,9 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-picker-input:focus-visible {
-  outline: 2px solid var(--gtm-accent);
+  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
   outline-offset: 1px;
-  border-color: var(--gtm-accent);
+  border-color: var(--gtm-focus, var(--gtm-accent));
 }
 
 .gtm-picker-submit {
@@ -330,7 +339,11 @@ export const WATCHLIST_CARD_STYLES = `
 .gtm-picker-row:hover,
 .gtm-picker-row[data-active="true"] {
   background: var(--gtm-surface-hover);
-  border-color: var(--gtm-accent);
+  border-color: var(--gtm-focus, var(--gtm-accent));
+}
+
+.gtm-picker-row[data-active="true"] {
+  box-shadow: inset 0 0 0 1px var(--gtm-focus, var(--gtm-accent));
 }
 
 .gtm-picker-poster {
@@ -393,7 +406,7 @@ export const WATCHLIST_CARD_STYLES = `
 }
 
 .gtm-picker-external:focus-visible {
-  outline: 2px solid var(--gtm-accent);
+  outline: 2px solid var(--gtm-focus, var(--gtm-accent));
   outline-offset: 2px;
   border-radius: 3px;
 }
@@ -406,6 +419,37 @@ export const WATCHLIST_CARD_STYLES = `
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .gtm-card {
+    padding: 10px 12px;
+  }
+
+  .gtm-btn {
+    white-space: normal;
+    text-align: center;
+  }
+
+  .gtm-alert {
+    flex-wrap: wrap;
+  }
+
+  .gtm-picker-form {
+    flex-wrap: wrap;
+  }
+
+  .gtm-picker-input {
+    flex: 1 1 140px;
+  }
+
+  .gtm-picker-submit {
+    width: 100%;
+  }
+
+  .gtm-picker-row-top {
+    flex-wrap: wrap;
+  }
 }
 
 @keyframes gtm-spin {

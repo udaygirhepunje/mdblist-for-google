@@ -1,3 +1,4 @@
+import type { ExtensionSettings } from './settings';
 import type {
   AuthErrorPayload,
   AuthStatus,
@@ -23,6 +24,8 @@ export type ExtensionMessage =
   | { type: 'AUTH_SIGN_OUT' }
   | { type: 'AUTH_REFRESH_ACCOUNT' }
   | { type: 'AUTH_OPEN_POPUP' }
+  | { type: 'SETTINGS_GET' }
+  | { type: 'SETTINGS_UPDATE'; payload: Partial<ExtensionSettings> }
   | { type: 'MEDIA_LOOKUP'; payload: MediaLookupInput }
   | { type: 'MEDIA_SEARCH'; payload: MediaSearchInput }
   | { type: 'WATCHLIST_TOGGLE'; payload: WatchlistToggleInput };
@@ -73,13 +76,17 @@ export type ExtensionResponse<M extends ExtensionMessage> = M extends { type: 'P
                 ? AuthStatusResult
                 : M extends { type: 'AUTH_OPEN_POPUP' }
                   ? AuthOpenPopupResult
-                  : M extends { type: 'MEDIA_LOOKUP' }
-                    ? MediaLookupResult
-                    : M extends { type: 'MEDIA_SEARCH' }
-                      ? MediaLookupResult
-                      : M extends { type: 'WATCHLIST_TOGGLE' }
-                        ? WatchlistToggleResult
-                        : never;
+                  : M extends { type: 'SETTINGS_GET' }
+                    ? ExtensionSettings
+                    : M extends { type: 'SETTINGS_UPDATE' }
+                      ? ExtensionSettings
+                      : M extends { type: 'MEDIA_LOOKUP' }
+                        ? MediaLookupResult
+                        : M extends { type: 'MEDIA_SEARCH' }
+                          ? MediaLookupResult
+                          : M extends { type: 'WATCHLIST_TOGGLE' }
+                            ? WatchlistToggleResult
+                            : never;
 
 const VALID_MESSAGE_TYPES = new Set<string>([
   'PING',
@@ -91,6 +98,8 @@ const VALID_MESSAGE_TYPES = new Set<string>([
   'AUTH_SIGN_OUT',
   'AUTH_REFRESH_ACCOUNT',
   'AUTH_OPEN_POPUP',
+  'SETTINGS_GET',
+  'SETTINGS_UPDATE',
   'MEDIA_LOOKUP',
   'MEDIA_SEARCH',
   'WATCHLIST_TOGGLE',
@@ -106,6 +115,18 @@ export function isExtensionMessage(value: unknown): value is ExtensionMessage {
   }
   if (!VALID_MESSAGE_TYPES.has(value.type)) {
     return false;
+  }
+  if (value.type === 'SETTINGS_UPDATE') {
+    if (!isPlainRecord(value.payload)) {
+      return false;
+    }
+    if (
+      value.payload.lazyLookup !== undefined &&
+      typeof value.payload.lazyLookup !== 'boolean'
+    ) {
+      return false;
+    }
+    return true;
   }
   if (value.type === 'MEDIA_LOOKUP') {
     return (
