@@ -1,6 +1,6 @@
 export const GOOGLE_SELECTORS = {
   rhs: ['#rhs', '[data-rhs]', '[role="complementary"]'],
-  mainColumn: ['#center_col', '#rcnt', '#main', 'main'],
+  mainColumn: ['#center_col', '#rcnt', '#main', '#cnt', '[role="main"]', 'main'],
   title: [
     '[data-attrid="title"]',
     'h2[data-attrid="title"]',
@@ -162,6 +162,8 @@ export function isInsideRelatedSection(el: Element, stopAt?: Element | Document)
       current.id !== 'rcnt' &&
       current.id !== 'center_col' &&
       current.id !== 'main' &&
+      current.id !== 'cnt' &&
+      current.getAttribute('role') !== 'main' &&
       current.tagName !== 'BODY' &&
       current.tagName !== 'HTML'
     ) {
@@ -385,6 +387,8 @@ export function findInlineAnchorTarget(el: Element, stopAt?: Element): Element {
       parent.id === 'center_col' ||
       parent.id === 'rcnt' ||
       parent.id === 'main' ||
+      parent.id === 'cnt' ||
+      parent.getAttribute('role') === 'main' ||
       parent.tagName === 'MAIN' ||
       parent.tagName === 'BODY' ||
       parent.tagName === 'HTML'

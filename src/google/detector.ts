@@ -128,7 +128,8 @@ interface LocatedHeader {
  */
 export function detectGoogleMedia(root: Document | Element = document): DetectionResult {
   const rhs = findSidebar(root);
-  const header = locateEntityHeader(root, rhs);
+  const ratingsCard = findRatingsCard(root, rhs);
+  const header = locateEntityHeader(root, rhs, ratingsCard);
 
   if (!header) {
     return { kind: 'not_supported', reason: 'no_entity_header' };
@@ -143,7 +144,6 @@ export function detectGoogleMedia(root: Document | Element = document): Detectio
     return { kind: 'not_supported', reason: 'list_query' };
   }
 
-  const ratingsCard = findRatingsCard(root, rhs);
   const factScopes: (Element | null)[] = [header.headerContainer];
   if (rhs && rhs !== header.headerContainer) {
     factScopes.push(rhs);
@@ -196,14 +196,18 @@ export function detectGoogleMedia(root: Document | Element = document): Detectio
   return result;
 }
 
-function locateEntityHeader(root: Document | Element, rhs: Element | null): LocatedHeader | null {
+function locateEntityHeader(
+  root: Document | Element,
+  rhs: Element | null,
+  ratingsCard: Element | null,
+): LocatedHeader | null {
   const candidates = queryAllUnique(root, GOOGLE_SELECTORS.title);
   for (const titleEl of candidates) {
     if (!isElementVisible(titleEl) || isInsideExcludedSection(titleEl, root)) {
       continue;
     }
 
-    const headerContainer = findHeaderContainer(titleEl, rhs, root);
+    const headerContainer = findHeaderContainer(titleEl, rhs, root, ratingsCard);
     const subtitleEl = findSubtitleElement(titleEl, headerContainer);
     const subtitleText = subtitleEl ? normalizeText(subtitleEl.textContent) : '';
     const inSidebar = Boolean(rhs && rhs.contains(titleEl));
@@ -235,7 +239,7 @@ function locateEntityHeader(root: Document | Element, rhs: Element | null): Loca
       if (/^(ratings?|reviews?|about|cast|episodes?|trailers?|watch|details?|overview)$/i.test(text)) {
         continue;
       }
-      const headerContainer = findHeaderContainer(heading, rhs, root);
+      const headerContainer = findHeaderContainer(heading, rhs, root, ratingsCard);
       const subtitleEl = findSubtitleElement(heading, headerContainer);
       const subtitleText = subtitleEl ? normalizeText(subtitleEl.textContent) : '';
       return {
@@ -255,6 +259,7 @@ function findHeaderContainer(
   titleEl: Element,
   rhs: Element | null,
   root: Document | Element,
+  ratingsCard: Element | null,
 ): Element {
   let current: Element = titleEl;
   while (current.parentElement && current.parentElement !== root) {
@@ -263,7 +268,9 @@ function findHeaderContainer(
       parent.id === 'rcnt' ||
       parent.id === 'center_col' ||
       parent.id === 'main' ||
+      parent.id === 'cnt' ||
       parent.id === 'search' ||
+      parent.getAttribute('role') === 'main' ||
       parent.tagName === 'BODY' ||
       parent.tagName === 'HTML'
     ) {
@@ -271,6 +278,11 @@ function findHeaderContainer(
     }
     if (rhs && parent === rhs) {
       return current;
+    }
+    // Never swallow a standalone Ratings card on compact mobile knowledge panels
+    // whose total text falls under the length guard.
+    if (ratingsCard && !ratingsCard.contains(titleEl) && parent.contains(ratingsCard)) {
+      break;
     }
     // Keep walking if parent is the dedicated header wrapper (e.g. contains title + subtitle + action links)
     const parentText = normalizeText(parent.textContent);
@@ -560,7 +572,7 @@ function resolveMountAnchor(
     !header.headerContainer.contains(ratingsCard)
   ) {
     const scope =
-      ratingsCard.closest('#center_col, #rcnt, #main, main') ??
+      ratingsCard.closest('#center_col, #rcnt, #main, #cnt, [role="main"], main') ??
       ratingsCard.ownerDocument?.body ??
       ratingsCard.parentElement;
     if (scope) {

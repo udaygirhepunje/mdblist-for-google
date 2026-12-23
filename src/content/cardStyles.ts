@@ -152,29 +152,44 @@ export const WATCHLIST_CARD_STYLES = `
   display: none;
 }
 
-.gtm-btn-saved:hover:not(:disabled),
 .gtm-btn-saved:focus-visible,
-.gtm-btn-watched-active:hover:not(:disabled),
 .gtm-btn-watched-active:focus-visible {
   background: var(--gtm-tonal-hover);
   border-color: transparent;
   color: var(--gtm-tonal-text);
 }
 
-.gtm-btn-saved:hover:not(:disabled) .gtm-saved-default,
 .gtm-btn-saved:focus-visible .gtm-saved-default,
-.gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-default,
 .gtm-btn-watched-active:focus-visible .gtm-watched-default {
   display: none;
 }
 
-.gtm-btn-saved:hover:not(:disabled) .gtm-saved-hover,
 .gtm-btn-saved:focus-visible .gtm-saved-hover,
-.gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-hover,
 .gtm-btn-watched-active:focus-visible .gtm-watched-hover {
   display: inline-flex;
   align-items: center;
   gap: 7px;
+}
+
+@media (hover: hover) {
+  .gtm-btn-saved:hover:not(:disabled),
+  .gtm-btn-watched-active:hover:not(:disabled) {
+    background: var(--gtm-tonal-hover);
+    border-color: transparent;
+    color: var(--gtm-tonal-text);
+  }
+
+  .gtm-btn-saved:hover:not(:disabled) .gtm-saved-default,
+  .gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-default {
+    display: none;
+  }
+
+  .gtm-btn-saved:hover:not(:disabled) .gtm-saved-hover,
+  .gtm-btn-watched-active:hover:not(:disabled) .gtm-watched-hover {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
 }
 
 .gtm-saved-default,
@@ -383,6 +398,8 @@ export const WATCHLIST_CARD_STYLES = `
   gap: 4px;
   max-height: 260px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .gtm-picker-row {
@@ -524,6 +541,42 @@ export const WATCHLIST_CARD_STYLES = `
 @media (max-width: 340px) {
   .gtm-action-row {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (pointer: coarse) {
+  .gtm-btn {
+    min-height: 44px;
+  }
+
+  .gtm-link-btn {
+    min-height: 40px;
+    padding: 6px 2px;
+  }
+
+  .gtm-dismiss-btn {
+    min-height: 40px;
+    padding: 4px 8px;
+  }
+
+  .gtm-picker-input {
+    height: 42px;
+    font-size: 16px;
+  }
+
+  .gtm-picker-submit {
+    min-height: 42px;
+  }
+
+  .gtm-picker-row {
+    min-height: 48px;
+    padding: 10px;
+  }
+
+  .gtm-picker-external {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
   }
 }
 

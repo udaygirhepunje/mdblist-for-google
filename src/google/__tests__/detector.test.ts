@@ -8,6 +8,13 @@ import {
   GENERAL_WEB_SEARCH,
   LOCALIZED_GERMAN_SHOW,
   LOCALIZED_SPANISH_MOVIE,
+  MOBILE_MOVIE_WITHOUT_IMDB,
+  MOBILE_MOVIE_WITH_IMDB_AND_RATINGS,
+  MOBILE_NARROW_FLEX_HEADER_NO_RATINGS,
+  MOBILE_NON_MEDIA_PERSON,
+  MOBILE_NON_MEDIA_SONG,
+  MOBILE_TV_EPISODE,
+  MOBILE_TV_SERIES,
   MOVIE_WITHOUT_IMDB_LINK,
   MOVIE_WITHOUT_RATINGS_CARD,
   MOVIE_WITH_AWARDS_NO_ATTRID,
@@ -286,6 +293,85 @@ describe('detectGoogleMedia', () => {
     expect(detectGoogleMedia(document)).toEqual({
       kind: 'not_supported',
       reason: 'list_query',
+    });
+  });
+
+  describe('mobile Google Search layouts', () => {
+    it('detects compact mobile movie panel, mounts above standalone Ratings card, and ignores carousel/organic IMDb links', () => {
+      document.body.innerHTML = MOBILE_MOVIE_WITH_IMDB_AND_RATINGS;
+      expect(document.body.textContent?.trim().length).toBeLessThan(1000);
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.mediaType).toBe('movie');
+      expect(result.title).toBe('Inception');
+      expect(result.year).toBe(2010);
+      expect(result.imdbId).toBe('tt1375666');
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('mobile-ratings-card');
+    });
+
+    it('detects mobile movie without IMDb link and ignores carousel and organic IMDb pollution', () => {
+      document.body.innerHTML = MOBILE_MOVIE_WITHOUT_IMDB;
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.mediaType).toBe('movie');
+      expect(result.title).toBe('Arrival');
+      expect(result.year).toBe(2016);
+      expect(result.imdbId).toBeUndefined();
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('mobile-ratings-card');
+    });
+
+    it('detects mobile TV series/miniseries and mounts above standalone Ratings card', () => {
+      document.body.innerHTML = MOBILE_TV_SERIES;
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.mediaType).toBe('show');
+      expect(result.title).toBe('Chernobyl');
+      expect(result.year).toBe(2019);
+      expect(result.imdbId).toBe('tt7366338');
+      expect(result.mountAnchor.placement).toBe('before');
+      expect(result.mountAnchor.target.id).toBe('mobile-ratings-card');
+    });
+
+    it('rejects mobile individual TV episodes with tv_episode', () => {
+      document.body.innerHTML = MOBILE_TV_EPISODE;
+      expect(detectGoogleMedia(document)).toEqual({
+        kind: 'not_supported',
+        reason: 'tv_episode',
+      });
+    });
+
+    it('rejects mobile non-media person and song panels', () => {
+      document.body.innerHTML = MOBILE_NON_MEDIA_PERSON;
+      expect(detectGoogleMedia(document).kind).toBe('not_supported');
+
+      document.body.innerHTML = MOBILE_NON_MEDIA_SONG;
+      expect(detectGoogleMedia(document).kind).toBe('not_supported');
+    });
+
+    it('mounts after outer horizontal flex row on narrow mobile headers without Ratings card', () => {
+      document.body.innerHTML = MOBILE_NARROW_FLEX_HEADER_NO_RATINGS;
+
+      const result = detectGoogleMedia(document);
+      expect(result.kind).toBe('media');
+      if (result.kind !== 'media') return;
+
+      expect(result.mediaType).toBe('movie');
+      expect(result.title).toBe('Dune: Part Two');
+      expect(result.year).toBe(2024);
+      expect(result.imdbId).toBeUndefined();
+      expect(result.mountAnchor.placement).toBe('after');
+      expect(result.mountAnchor.target.id).toBe('mobile-header-outer-flex');
     });
   });
 });

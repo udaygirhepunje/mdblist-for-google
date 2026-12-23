@@ -481,3 +481,188 @@ export const MOVIE_WITH_AWARDS_NO_ATTRID = `
   </div>
 </div>
 `;
+
+// --- Mobile Google Search fixtures (compact #cnt/#main layouts, no #rhs) ---
+
+export const MOBILE_MOVIE_WITH_IMDB_AND_RATINGS = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div id="mobile-entity-header" class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Inception</div>
+        <div data-attrid="subtitle">2010 · Sci-fi/Action · 2h 28m</div>
+        <div class="mobile-action-carousel" data-carousel="true" style="display: flex; overflow-x: auto; gap: 8px;">
+          <a href="https://www.imdb.com/title/tt8888888/">Related chip</a>
+          <button type="button">Overview</button>
+          <button type="button">Cast</button>
+        </div>
+      </div>
+      <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews" class="ratings-card">
+        <div role="heading" aria-level="3">Ratings</div>
+        <a href="https://www.imdb.com/title/tt1375666/">8.8/10 IMDb</a>
+        <a href="https://www.rottentomatoes.com/m/inception">87% Rotten Tomatoes</a>
+      </div>
+      <section data-attrid="kc:/common/topic:people_also_search_for">
+        <div role="heading" aria-level="3">People also search for</div>
+        <a href="https://www.imdb.com/title/tt0816692/">Interstellar</a>
+      </section>
+      <div id="search">
+        <div id="rso">
+          <div class="g">
+            <a href="https://www.imdb.com/title/tt9999999/">Unrelated organic result</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_MOVIE_WITHOUT_IMDB = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div id="mobile-entity-header" class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Arrival</div>
+        <div data-attrid="subtitle">Film · 2016 · Sci-fi/Thriller · 1h 56m</div>
+        <div class="mobile-action-carousel" data-carousel="true" style="display: flex; overflow-x: auto; gap: 8px;">
+          <a href="https://www.imdb.com/title/tt7777777/">Carousel chip should be ignored</a>
+        </div>
+      </div>
+      <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews" class="ratings-card">
+        <div role="heading" aria-level="3">Ratings</div>
+        <div><span>7.9/10</span> <span>IMDb</span></div>
+        <div><span>94%</span> <span>Rotten Tomatoes</span></div>
+      </div>
+      <div id="search">
+        <div id="rso">
+          <div class="g">
+            <a href="https://www.imdb.com/title/tt0000123/">Organic result link should be ignored</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_TV_SERIES = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div id="mobile-entity-header" class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Chernobyl</div>
+        <div data-attrid="subtitle">TV mini series · 2019 · Drama/History · 1 season</div>
+      </div>
+      <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews" class="ratings-card">
+        <div role="heading" aria-level="3">Ratings</div>
+        <a href="https://www.imdb.com/title/tt7366338/">9.3/10 IMDb</a>
+      </div>
+      <div data-attrid="kc:/tv/tv_program:number_of_seasons">
+        <span class="w8qArf">No. of seasons: </span><span>1</span>
+      </div>
+      <div data-attrid="kc:/tv/tv_program:original_network">
+        <span class="w8qArf">Network: </span><span>HBO</span>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_TV_EPISODE = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div id="mobile-entity-header" class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Ozymandias</div>
+        <div data-attrid="subtitle">Breaking Bad · Season 5, Episode 14</div>
+      </div>
+      <div id="mobile-ratings-card" data-attrid="kc:/collection/knowledge_panels/has_reviewable_topic:reviews" class="ratings-card">
+        <div role="heading" aria-level="3">Ratings</div>
+        <a href="https://www.imdb.com/title/tt2301451/">10/10 IMDb</a>
+      </div>
+      <div data-attrid="kc:/tv/tv_episode:air_date">
+        <span class="w8qArf">Air date: </span><span>15 September 2013</span>
+      </div>
+      <div data-attrid="kc:/tv/tv_episode:show">
+        <span class="w8qArf">Show: </span><span>Breaking Bad</span>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_NON_MEDIA_PERSON = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Cillian Murphy</div>
+        <div data-attrid="subtitle">Irish actor</div>
+        <a href="https://www.imdb.com/name/nm0614165/">IMDb</a>
+      </div>
+      <div data-attrid="kc:/people/person:born">
+        <span class="w8qArf">Born: </span><span>25 May 1976</span>
+      </div>
+      <div data-attrid="kc:/people/person:spouse">
+        <span class="w8qArf">Spouse: </span><span>Yvonne McGuinness</span>
+      </div>
+      <section data-carousel="true">
+        <div role="heading" aria-level="3">Movies</div>
+        <a href="https://www.imdb.com/title/tt15398776/">Oppenheimer</a>
+      </section>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_NON_MEDIA_SONG = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 390px;">
+      <div class="mobile-header">
+        <div data-attrid="title" role="heading" aria-level="2">Get Lucky</div>
+        <div data-attrid="subtitle">Song by Daft Punk</div>
+      </div>
+      <div data-attrid="kc:/music/recording_cluster:artist">
+        <span class="w8qArf">Artist: </span><span>Daft Punk</span>
+      </div>
+      <div data-attrid="kc:/music/recording_cluster:album">
+        <span class="w8qArf">Album: </span><span>Random Access Memories</span>
+      </div>
+      <div data-attrid="kc:/music/album:label">
+        <span class="w8qArf">Label: </span><span>Columbia</span>
+      </div>
+    </div>
+  </div>
+</div>
+`;
+
+export const MOBILE_NARROW_FLEX_HEADER_NO_RATINGS = `
+<div id="cnt">
+  <div id="main" role="main">
+    <div class="mobile-kp" style="max-width: 360px;">
+      <div class="mobile-entity-header">
+        <div data-attrid="title" role="heading" aria-level="2">Dune: Part Two</div>
+        <div id="mobile-header-outer-flex" style="display: flex; align-items: center; gap: 8px;">
+          <div id="mobile-subtitle-inner-flex" style="display: flex; align-items: center; gap: 4px;">
+            <div id="mobile-entity-subtitle" data-attrid="subtitle">2024 · Sci-fi/Adventure · 2h 46m</div>
+          </div>
+          <div class="mobile-action-carousel" data-carousel="true" style="display: flex; overflow-x: auto; gap: 6px;">
+            <button type="button">Overview</button>
+            <button type="button">Cast</button>
+            <button type="button">Watch</button>
+          </div>
+        </div>
+      </div>
+      <div id="search">
+        <div id="rso">
+          <div class="g">
+            <a href="https://www.imdb.com/title/tt9999999/">Unrelated web result</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+`;
