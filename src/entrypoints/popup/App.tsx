@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import { MDBLIST_WATCHLIST_URL } from '../../auth/config';
 import { browser } from '../../shared/browser';
 import type {
@@ -7,6 +7,11 @@ import type {
   AuthSignOutResult,
   AuthStatusResult,
 } from '../../shared/messages';
+import {
+  DEFAULT_SETTINGS,
+  normalizeSettings,
+  type ExtensionSettings,
+} from '../../shared/settings';
 import type { AuthStatus, DeviceCodeState } from '../../shared/types';
 
 function formatResetTime(resetAt: string): string {
@@ -23,24 +28,34 @@ function formatResetTime(resetAt: string): string {
 export function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
   const [deviceFlow, setDeviceFlow] = useState<DeviceCodeState>({ status: 'idle' });
+  const [settings, setSettings] = useState<ExtensionSettings>({ ...DEFAULT_SETTINGS });
+  const [savingSettings, setSavingSettings] = useState(false);
   const [busyAction, setBusyAction] = useState<
     'pkce' | 'device' | 'refresh' | 'signout' | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+
+  const lazyToggleId = useId();
+  const lazyDescId = useId();
+  const settingsHeadingId = useId();
 
   useEffect(() => {
     let active = true;
 
     async function loadInitialState() {
       try {
-        const [status, currentDeviceFlow] = await Promise.all([
+        const [status, currentDeviceFlow, currentSettings] = await Promise.all([
           browser.runtime.sendMessage({
             type: 'AUTH_GET_STATUS',
           }) as Promise<AuthStatus>,
           browser.runtime.sendMessage({
             type: 'AUTH_DEVICE_STATUS',
           }) as Promise<DeviceCodeState>,
+          browser.runtime.sendMessage({
+            type: 'SETTINGS_GET',
+          }) as Promise<ExtensionSettings | undefined>,
         ]);
 
         if (!active) {
@@ -49,6 +64,7 @@ export function App() {
 
         setAuthStatus(status);
         setDeviceFlow(currentDeviceFlow);
+        setSettings(normalizeSettings(currentSettings));
 
         if (currentDeviceFlow.status === 'error') {
           setError(currentDeviceFlow.message);
@@ -104,8 +120,16 @@ export function App() {
 
         setDeviceFlow(nextFlow);
 
+        if (nextFlow.status === 'authorizing') {
+          setStatusMessage(
+            nextFlow.message ?? 'Waiting for approval in your browser.',
+          );
+          return;
+        }
+
         if (nextFlow.status === 'error') {
           setError(nextFlow.message);
+          setStatusMessage('');
           return;
         }
 
@@ -117,6 +141,7 @@ export function App() {
             setAuthStatus(status);
             if (status.state === 'signed_in') {
               setError(null);
+              setStatusMessage('Signed in to MDBList.');
             }
           }
         }
@@ -227,10 +252,35 @@ export function App() {
       })) as AuthSignOutResult;
       setAuthStatus(result.status);
       setDeviceFlow({ status: 'idle' });
+      setStatusMessage('Signed out of MDBList.');
     } catch {
       setError('Could not sign out. Please try again.');
     } finally {
       setBusyAction(null);
+    }
+  }
+
+  async function handleToggleLazyLookup(nextValue: boolean) {
+    const previous = settings;
+    setError(null);
+    setSettings({ ...settings, lazyLookup: nextValue });
+    setSavingSettings(true);
+    try {
+      const updated = (await browser.runtime.sendMessage({
+        type: 'SETTINGS_UPDATE',
+        payload: { lazyLookup: nextValue },
+      })) as ExtensionSettings;
+      setSettings(normalizeSettings(updated));
+      setStatusMessage(
+        nextValue
+          ? 'Automatic lookups turned off.'
+          : 'Automatic lookups turned on.',
+      );
+    } catch {
+      setSettings(previous);
+      setError('Could not save settings. Please try again.');
+    } finally {
+      setSavingSettings(false);
     }
   }
 
@@ -247,7 +297,14 @@ export function App() {
         ) : null}
       </header>
 
-      <section class="popup-body" aria-live="polite">
+      <div class="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {authStatus === null ? 'Checking account status.' : statusMessage}
+      </div>
+
+      <section
+        class="popup-body"
+        aria-busy={busyAction !== null || authStatus === null ? 'true' : undefined}
+      >
         {error ? (
           <p class="popup-alert popup-alert-error" role="alert">
             {error}
@@ -329,7 +386,7 @@ export function App() {
                 {copiedCode ? 'Copied' : 'Copy'}
               </button>
             </div>
-            <p class="popup-meta">
+            <p class="popup-meta" role="status" aria-live="polite">
               {deviceFlow.message ?? 'Waiting for approval in your browser.'}
             </p>
             <div class="popup-actions">
@@ -395,6 +452,35 @@ export function App() {
             </div>
           </div>
         )}
+      </section>
+
+      <section class="popup-settings" aria-labelledby={settingsHeadingId}>
+        <h2 id={settingsHeadingId} class="popup-section-title">
+          Settings
+        </h2>
+        <div class="popup-setting-row">
+          <input
+            id={lazyToggleId}
+            type="checkbox"
+            class="popup-checkbox"
+            checked={settings.lazyLookup}
+            disabled={savingSettings}
+            aria-describedby={lazyDescId}
+            onChange={(event) => {
+              void handleToggleLazyLookup(
+                (event.currentTarget as HTMLInputElement).checked,
+              );
+            }}
+          />
+          <div class="popup-setting-text">
+            <label htmlFor={lazyToggleId} class="popup-setting-label">
+              Check MDBList only when clicked
+            </label>
+            <p id={lazyDescId} class="popup-setting-desc">
+              Stops automatic lookups while browsing Google.
+            </p>
+          </div>
+        </div>
       </section>
     </main>
   );
