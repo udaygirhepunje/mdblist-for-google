@@ -359,10 +359,22 @@ export function App() {
     }
   }
 
+  const isPkceSupported =
+    (authStatus as (AuthStatus & { pkceSupported?: boolean }) | null)
+      ?.pkceSupported !== false;
   const isPkceConfigured = authStatus?.clientConfigured !== false;
   const isDeviceConfigured = authStatus?.deviceClientConfigured === true;
-  const isAnyClientUnconfigured =
-    authStatus !== null && !isPkceConfigured && !isDeviceConfigured;
+  const isDesktopUnconfigured =
+    authStatus !== null &&
+    isPkceSupported &&
+    !isPkceConfigured &&
+    !isDeviceConfigured;
+  const isMobileDeviceUnconfigured =
+    authStatus !== null && !isPkceSupported && !isDeviceConfigured;
+  const showPkceButton =
+    isPkceSupported && (isPkceConfigured || !isDeviceConfigured);
+  const showDeviceButton = isDeviceConfigured;
+  const isDevicePrimary = !isPkceSupported || !isPkceConfigured;
   const rateLimit = user?.rateLimit;
   const quotaRatio =
     rateLimit && rateLimit.limit > 0
@@ -540,40 +552,50 @@ export function App() {
               watchlist and profile access.
             </p>
 
-            {isAnyClientUnconfigured ? (
+            {isDesktopUnconfigured ? (
               <p class="popup-alert">
                 OAuth client ID is not configured in this build. Set{' '}
                 <code>VITE_MDBLIST_CLIENT_ID</code> (or{' '}
                 <code>VITE_MDBLIST_DEVICE_CLIENT_ID</code>) and rebuild.
               </p>
+            ) : isMobileDeviceUnconfigured ? (
+              <p class="popup-alert">
+                Device code sign-in is required on Firefox for Android and is
+                not configured in this build. Set{' '}
+                <code>VITE_MDBLIST_DEVICE_CLIENT_ID</code> and rebuild.
+              </p>
             ) : null}
 
-            <div class="popup-actions">
-              {isPkceConfigured || !isDeviceConfigured ? (
-                <button
-                  type="button"
-                  class="btn btn-primary"
-                  disabled={busyAction !== null || !isPkceConfigured}
-                  onClick={() => void handlePkceSignIn()}
-                >
-                  {busyAction === 'pkce'
-                    ? 'Signing in...'
-                    : 'Sign in with MDBList'}
-                </button>
-              ) : null}
-              {isDeviceConfigured ? (
-                <button
-                  type="button"
-                  class={isPkceConfigured ? 'btn btn-secondary' : 'btn btn-primary'}
-                  disabled={busyAction !== null}
-                  onClick={() => void handleStartDeviceCode()}
-                >
-                  {busyAction === 'device'
-                    ? 'Starting device code...'
-                    : 'Use device code'}
-                </button>
-              ) : null}
-            </div>
+            {showPkceButton || showDeviceButton ? (
+              <div class="popup-actions">
+                {showPkceButton ? (
+                  <button
+                    type="button"
+                    class="btn btn-primary"
+                    disabled={busyAction !== null || !isPkceConfigured}
+                    onClick={() => void handlePkceSignIn()}
+                  >
+                    {busyAction === 'pkce'
+                      ? 'Signing in...'
+                      : 'Sign in with MDBList'}
+                  </button>
+                ) : null}
+                {showDeviceButton ? (
+                  <button
+                    type="button"
+                    class={
+                      isDevicePrimary ? 'btn btn-primary' : 'btn btn-secondary'
+                    }
+                    disabled={busyAction !== null}
+                    onClick={() => void handleStartDeviceCode()}
+                  >
+                    {busyAction === 'device'
+                      ? 'Starting device code...'
+                      : 'Use device code'}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         )}
       </section>
