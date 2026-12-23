@@ -36,18 +36,33 @@ export function createMediaCoordinator(
   async function applyWatchlistMembership(
     result: MediaLookupResult,
   ): Promise<MediaLookupResult> {
-    if (result.status !== 'resolved' || !watchlistStore) {
+    if (!watchlistStore) {
       return result;
     }
-    const inWatchlist = await watchlistStore.hasItem(result.candidate);
-    return {
-      ...result,
-      inWatchlist,
-      candidate: {
-        ...result.candidate,
+    if (result.status === 'resolved') {
+      const inWatchlist = await watchlistStore.hasItem(result.candidate);
+      return {
+        ...result,
         inWatchlist,
-      },
-    };
+        candidate: {
+          ...result.candidate,
+          inWatchlist,
+        },
+      };
+    }
+    if (result.status === 'ambiguous') {
+      const candidates = await Promise.all(
+        result.candidates.map(async (candidate) => ({
+          ...candidate,
+          inWatchlist: await watchlistStore.hasItem(candidate),
+        })),
+      );
+      return {
+        ...result,
+        candidates,
+      };
+    }
+    return result;
   }
 
   async function performImdbLookup(
@@ -112,7 +127,14 @@ export function createMediaCoordinator(
     const imdbId = input.imdbId?.trim().toLowerCase();
     if (!imdbId) {
       if (fallbackSearch) {
-        return fallbackSearch(input);
+        try {
+          return await fallbackSearch(input);
+        } catch (error) {
+          return {
+            status: 'error',
+            error: toMdblistErrorPayload(error),
+          };
+        }
       }
       return {
         status: 'needs_search',

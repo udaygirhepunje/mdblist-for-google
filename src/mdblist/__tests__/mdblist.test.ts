@@ -3,7 +3,12 @@ import { createMdblistClient } from '../client';
 import { createMediaCoordinator } from '../coordinator';
 import { parseMdblistHttpError, parseRetryAfterSeconds } from '../errors';
 import { normalizeImdbItem, normalizeSearchItem } from '../normalize';
-import type { MediaCandidate, MediaLookupCache, WatchlistMembershipStore } from '../types';
+import type {
+  MediaCandidate,
+  MediaLookupCache,
+  MediaLookupResult,
+  WatchlistMembershipStore,
+} from '../types';
 import { isExtensionMessage } from '../../shared/messages';
 
 function jsonResponse(
@@ -508,6 +513,73 @@ describe('media coordinator contracts', () => {
     });
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(cached.status === 'resolved' && cached.inWatchlist).toBe(true);
+  });
+
+  it('refreshes inWatchlist for every candidate on cached ambiguous results', async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const saved = new Set<string>(['tt0000002']);
+    const watchlistStore: WatchlistMembershipStore = {
+      hasItem: async (candidate) => saved.has(candidate.imdbId ?? ''),
+    };
+    const cacheMap = new Map<string, MediaLookupResult>([
+      [
+        'imdb:movie:tt0000001',
+        {
+          status: 'ambiguous' as const,
+          query: 'Dune',
+          candidates: [
+            { mediaType: 'movie' as const, title: 'Dune', year: 1984, imdbId: 'tt0000001', inWatchlist: true },
+            { mediaType: 'movie' as const, title: 'Dune', year: 2021, imdbId: 'tt0000002', inWatchlist: false },
+          ],
+        },
+      ],
+    ]);
+    const cache: MediaLookupCache = {
+      get: async (key) => cacheMap.get(key) ?? null,
+      set: async (key, value) => {
+        cacheMap.set(key, value);
+      },
+    };
+
+    const coordinator = createMediaCoordinator({
+      isSignedIn: async () => true,
+      client: createMdblistClient({ fetchFn }),
+      watchlistStore,
+      cache,
+    });
+
+    const res = await coordinator.lookupMedia({
+      title: 'Dune',
+      imdbId: 'tt0000001',
+      mediaTypeHint: 'movie',
+    });
+
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(res.status).toBe('ambiguous');
+    if (res.status === 'ambiguous') {
+      expect(res.candidates.map((c) => c.inWatchlist)).toEqual([false, true]);
+    }
+  });
+
+  it('converts unexpected fallbackSearch rejections into error results', async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const fallbackSearch = vi.fn().mockRejectedValueOnce(new Error('boom'));
+    const coordinator = createMediaCoordinator({
+      isSignedIn: async () => true,
+      client: createMdblistClient({ fetchFn }),
+      fallbackSearch,
+    });
+
+    const res = await coordinator.lookupMedia({
+      title: 'Some Film',
+      year: 2025,
+      mediaTypeHint: 'movie',
+    });
+
+    expect(res.status).toBe('error');
+    if (res.status === 'error') {
+      expect(res.error.message).toContain('boom');
+    }
   });
 
   it('validates new runtime messages', () => {
