@@ -64,3 +64,83 @@ export type DeviceCodeState =
 export type AuthStatus =
   | { state: 'signed_out'; clientConfigured?: boolean }
   | { state: 'signed_in'; user?: UserSummary; clientConfigured?: boolean };
+
+export type MdblistErrorKind =
+  | 'rate_limit'
+  | 'unauthorized'
+  | 'not_found'
+  | 'network'
+  | 'http';
+
+export type RateLimitScope = 'daily' | 'short_window';
+
+export interface MdblistErrorPayload {
+  kind: MdblistErrorKind;
+  message: string;
+  status?: number;
+  retryAfterSeconds?: number;
+  rateLimitScope?: RateLimitScope;
+}
+
+export interface MediaLookupInput {
+  title: string;
+  year?: number;
+  imdbId?: string;
+  mediaTypeHint: MediaTypeHint;
+}
+
+export type MediaLookupSource = 'imdb' | 'search_imdb' | 'search' | 'cache';
+
+export type MediaLookupResult =
+  | {
+      status: 'resolved';
+      candidate: MediaCandidate;
+      inWatchlist: boolean;
+      source: MediaLookupSource;
+    }
+  | {
+      status: 'ambiguous';
+      candidates: MediaCandidate[];
+      query: string;
+      year?: number;
+    }
+  | {
+      status: 'unsupported_episode';
+      reason: string;
+    }
+  | {
+      status: 'not_found';
+      query: string;
+      year?: number;
+    }
+  | {
+      status: 'unauthenticated';
+    }
+  | {
+      status: 'needs_search';
+      query: string;
+      year?: number;
+    }
+  | {
+      status: 'error';
+      error: MdblistErrorPayload;
+    };
+
+export type WatchlistAction = 'add' | 'remove';
+
+export interface WatchlistToggleInput {
+  action: WatchlistAction;
+  candidate: MediaCandidate;
+}
+
+export type WatchlistToggleResult =
+  | {
+      ok: true;
+      action: WatchlistAction;
+      inWatchlist: boolean;
+      candidate: MediaCandidate;
+    }
+  | {
+      ok: false;
+      error: MdblistErrorPayload;
+    };

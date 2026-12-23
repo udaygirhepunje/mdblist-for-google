@@ -1,18 +1,43 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { getAuthService, toAuthErrorPayload } from '../auth';
+import { getMediaCoordinator } from '../mdblist';
 import { browser } from '../shared/browser';
 import {
   isExtensionMessage,
   type AuthDeviceCancelResult,
   type AuthDeviceStartResult,
+  type AuthOpenPopupResult,
   type AuthSignOutResult,
   type AuthStatusResult,
   type PingResponse,
 } from '../shared/messages';
 import type { AuthStatus, DeviceCodeState } from '../shared/types';
 
+const OPEN_POPUP_FALLBACK_MESSAGE =
+  'Click the Google to MDBList icon in your browser toolbar to sign in.';
+
+async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
+  const actionApi = browser.action as { openPopup?: () => Promise<void> } | undefined;
+  if (!actionApi || typeof actionApi.openPopup !== 'function') {
+    return {
+      ok: false,
+      fallbackMessage: OPEN_POPUP_FALLBACK_MESSAGE,
+    };
+  }
+  try {
+    await actionApi.openPopup();
+    return { ok: true };
+  } catch {
+    return {
+      ok: false,
+      fallbackMessage: OPEN_POPUP_FALLBACK_MESSAGE,
+    };
+  }
+}
+
 export default defineBackground(() => {
   const auth = getAuthService();
+  const coordinator = getMediaCoordinator();
 
   browser.runtime.onMessage.addListener((message: unknown) => {
     if (!isExtensionMessage(message)) {
@@ -80,6 +105,18 @@ export default defineBackground(() => {
             error: toAuthErrorPayload(error),
             status: await auth.getStatus(),
           }));
+      }
+
+      case 'AUTH_OPEN_POPUP': {
+        return tryOpenPopup();
+      }
+
+      case 'MEDIA_LOOKUP': {
+        return coordinator.lookupMedia(message.payload);
+      }
+
+      case 'WATCHLIST_TOGGLE': {
+        return coordinator.toggleWatchlist(message.payload);
       }
     }
   });
