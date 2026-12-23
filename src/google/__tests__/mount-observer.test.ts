@@ -9,6 +9,9 @@ import {
   unmountCard,
 } from '..';
 import {
+  MOBILE_MOVIE_WITH_IMDB_AND_RATINGS,
+  MOBILE_NARROW_FLEX_HEADER_NO_RATINGS,
+  MOBILE_TV_EPISODE,
   MOVIE_WITH_IMDB_SPLIT_LAYOUT,
   NARROW_VIEWPORT_NO_RHS,
   PERSON_ACTOR_PANEL,
@@ -90,6 +93,65 @@ describe('mountCard and Shadow DOM host management', () => {
     const handle = mountCard(detected, document);
     expect(handle.theme).toBe('dark');
     expect(handle.host.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('mounts above standalone Ratings card on compact mobile panels with zero duplicate hosts and respects dark theme', () => {
+    document.body.innerHTML = MOBILE_MOVIE_WITH_IMDB_AND_RATINGS;
+    document.body.style.backgroundColor = 'rgb(32, 33, 36)';
+
+    const detected = detectGoogleMedia(document);
+    expect(detected.kind).toBe('media');
+    if (detected.kind !== 'media') return;
+
+    const first = mountCard(detected, document);
+    const second = mountCard(detected, document);
+
+    const hosts = document.querySelectorAll(`[${SHADOW_HOST_ATTRIBUTE}]`);
+    expect(hosts).toHaveLength(1);
+    expect(second.host).toBe(first.host);
+
+    const ratingsCard = document.getElementById('mobile-ratings-card');
+    expect(first.host.nextElementSibling).toBe(ratingsCard);
+    expect(first.theme).toBe('dark');
+    expect(first.host.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('mounts outside horizontal flex rows on narrow mobile headers when Ratings is absent', () => {
+    document.body.innerHTML = MOBILE_NARROW_FLEX_HEADER_NO_RATINGS;
+
+    const detected = detectGoogleMedia(document);
+    expect(detected.kind).toBe('media');
+    if (detected.kind !== 'media') return;
+
+    const handle = mountCard(detected, document);
+    const outerFlex = document.getElementById('mobile-header-outer-flex');
+    expect(outerFlex?.nextElementSibling).toBe(handle.host);
+    expect(outerFlex?.contains(handle.host)).toBe(false);
+    expect(handle.theme).toBe('light');
+    expect(handle.host.getAttribute('data-theme')).toBe('light');
+    expect(handle.host.getAttribute('data-placement')).toBe('inline');
+  });
+
+  it('unmounts cleanly when mobile search navigates to an individual TV episode', () => {
+    document.body.innerHTML = MOBILE_MOVIE_WITH_IMDB_AND_RATINGS;
+
+    const onCleared = vi.fn();
+    const controller = startGoogleMediaObserver({
+      doc: document,
+      win: window,
+      debounceMs: 40,
+      onCleared,
+    });
+
+    expect(document.querySelectorAll(`[${SHADOW_HOST_ATTRIBUTE}]`)).toHaveLength(1);
+
+    document.body.innerHTML = MOBILE_TV_EPISODE;
+    controller.scanNow();
+
+    expect(document.querySelectorAll(`[${SHADOW_HOST_ATTRIBUTE}]`)).toHaveLength(0);
+    expect(onCleared).toHaveBeenCalledWith('tv_episode');
+
+    controller.stop();
   });
 });
 

@@ -647,4 +647,40 @@ describe('theme contrast and narrow-viewport inline mounting', () => {
     expect(WATCHLIST_CARD_STYLES).toContain('@media (max-width: 520px)');
     expect(WATCHLIST_CARD_STYLES).toContain(':focus-visible');
   });
+
+  it('guards active hover label swaps with @media (hover: hover), enlarges touch targets, and contains picker overscroll', () => {
+    const hoverMediaMatch = WATCHLIST_CARD_STYLES.match(/@media \(hover: hover\)\s*\{[\s\S]*?\n\}/);
+    expect(hoverMediaMatch).not.toBeNull();
+    const hoverBlock = hoverMediaMatch![0];
+    expect(hoverBlock).toContain('.gtm-btn-saved:hover:not(:disabled)');
+    expect(hoverBlock).toContain('.gtm-btn-watched-active:hover:not(:disabled)');
+    expect(hoverBlock).toContain('.gtm-saved-default');
+    expect(hoverBlock).toContain('.gtm-saved-hover');
+    expect(hoverBlock).toContain('.gtm-watched-default');
+    expect(hoverBlock).toContain('.gtm-watched-hover');
+
+    // Ensure :hover label-swap rules are not left outside @media (hover: hover).
+    const withoutHoverMedia = WATCHLIST_CARD_STYLES.replace(hoverBlock, '');
+    expect(withoutHoverMedia).not.toContain('.gtm-btn-saved:hover:not(:disabled)');
+    expect(withoutHoverMedia).not.toContain('.gtm-btn-watched-active:hover:not(:disabled)');
+    // Keyboard focus-visible label swap stays available everywhere.
+    expect(withoutHoverMedia).toContain('.gtm-btn-saved:focus-visible .gtm-saved-hover');
+    expect(withoutHoverMedia).toContain('.gtm-btn-watched-active:focus-visible .gtm-watched-hover');
+
+    const coarseMediaMatch = WATCHLIST_CARD_STYLES.match(/@media \(pointer: coarse\)\s*\{[\s\S]*?\n\}/);
+    expect(coarseMediaMatch).not.toBeNull();
+    const coarseBlock = coarseMediaMatch![0];
+    expect(coarseBlock).toMatch(/\.gtm-btn\s*\{[^}]*min-height:\s*44px/);
+    expect(coarseBlock).toMatch(/\.gtm-link-btn\s*\{[^}]*min-height:\s*40px/);
+    expect(coarseBlock).toMatch(/\.gtm-dismiss-btn\s*\{[^}]*min-height:\s*40px/);
+    expect(coarseBlock).toMatch(/\.gtm-picker-input\s*\{[^}]*height:\s*42px[^}]*font-size:\s*16px/);
+    expect(coarseBlock).toMatch(/\.gtm-picker-submit\s*\{[^}]*min-height:\s*42px/);
+    expect(coarseBlock).toMatch(/\.gtm-picker-row\s*\{[^}]*min-height:\s*48px/);
+    expect(coarseBlock).toMatch(/\.gtm-picker-external\s*\{[^}]*min-height:\s*36px/);
+
+    const pickerListMatch = WATCHLIST_CARD_STYLES.match(/\.gtm-picker-list\s*\{[^}]*\}/);
+    expect(pickerListMatch).not.toBeNull();
+    expect(pickerListMatch![0]).toContain('overscroll-behavior: contain');
+    expect(pickerListMatch![0]).toContain('-webkit-overflow-scrolling: touch');
+  });
 });
