@@ -1,6 +1,10 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { getAuthService, toAuthErrorPayload } from '../auth';
-import { getMediaCoordinator, searchMedia } from '../mdblist';
+import {
+  getMediaCoordinator,
+  getWatchlistSnapshotStore,
+  searchMedia,
+} from '../mdblist';
 import { browser } from '../shared/browser';
 import {
   isExtensionMessage,
@@ -38,6 +42,7 @@ async function tryOpenPopup(): Promise<AuthOpenPopupResult> {
 
 export default defineBackground(() => {
   const auth = getAuthService();
+  auth.onSignOut(() => getWatchlistSnapshotStore().clear());
   const coordinator = getMediaCoordinator();
 
   browser.runtime.onMessage.addListener((message: unknown) => {

@@ -35,39 +35,6 @@ export { SHADOW_HOST_ATTRIBUTE };
 const OPEN_POPUP_FALLBACK =
   'Click the Google to MDBList icon in your browser toolbar to sign in.';
 
-/**
- * Retained for scaffold contract tests (`src/shared/__tests__/scaffold.test.ts`).
- * Production `main()` uses `startGoogleMediaObserver` from `src/google`.
- */
-export function ensureShadowSmokeHost(root: ParentNode = document): HTMLElement | null {
-  const existing = root.querySelector<HTMLElement>(`[${SHADOW_HOST_ATTRIBUTE}]`);
-  if (existing) {
-    return existing;
-  }
-
-  const host = document.createElement('div');
-  host.setAttribute(SHADOW_HOST_ATTRIBUTE, 'true');
-  host.setAttribute('hidden', '');
-
-  const shadow = host.attachShadow({ mode: 'open' });
-  const marker = document.createElement('span');
-  marker.textContent = 'Google to MDBList ready';
-  shadow.appendChild(marker);
-
-  const parent: Element | null =
-    root.nodeType === 9
-      ? (root as Document).body
-      : root.nodeType === 1
-        ? (root as Element)
-        : null;
-  if (!parent) {
-    return null;
-  }
-
-  parent.appendChild(host);
-  return host;
-}
-
 function toMediaIdentity(handle: MountedCardHandle): MediaIdentity {
   return {
     mediaType: handle.media.mediaType,
@@ -425,6 +392,21 @@ export default defineContentScript({
       }
     };
 
+    const applySignInHint = (hint: string): void => {
+      if (
+        activeState.kind === 'unauthenticated' ||
+        activeState.kind === 'error' ||
+        activeState.kind === 'ready' ||
+        activeState.kind === 'in_watchlist'
+      ) {
+        activeState = { ...activeState, signInHint: hint };
+      }
+      if (pickerState.open && pickerState.error?.kind === 'unauthorized') {
+        pickerState = { ...pickerState, signInHint: hint };
+      }
+      renderCurrent();
+    };
+
     const handleSignInClick = (): void => {
       const seq = requestSeq;
       const identity = activeIdentity;
@@ -439,26 +421,13 @@ export default defineContentScript({
           if (!isCurrentRequest(seq, identity) || response?.ok) {
             return;
           }
-          const hint = response?.fallbackMessage ?? OPEN_POPUP_FALLBACK;
-          if (activeState.kind === 'unauthenticated') {
-            renderState({ kind: 'unauthenticated', signInHint: hint });
-          } else if (activeState.kind === 'error') {
-            renderState({ ...activeState, signInHint: hint });
-          } else if (activeState.kind === 'ready') {
-            renderState({ ...activeState, signInHint: hint });
-          } else if (activeState.kind === 'in_watchlist') {
-            renderState({ ...activeState, signInHint: hint });
-          }
+          applySignInHint(response?.fallbackMessage ?? OPEN_POPUP_FALLBACK);
         })
         .catch(() => {
           if (!isCurrentRequest(seq, identity)) {
             return;
           }
-          if (activeState.kind === 'unauthenticated') {
-            renderState({ kind: 'unauthenticated', signInHint: OPEN_POPUP_FALLBACK });
-          } else if (activeState.kind === 'error') {
-            renderState({ ...activeState, signInHint: OPEN_POPUP_FALLBACK });
-          }
+          applySignInHint(OPEN_POPUP_FALLBACK);
         });
     };
 

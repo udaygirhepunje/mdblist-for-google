@@ -263,8 +263,6 @@ export function createWatchlistSnapshotStore(
         !force &&
         existing !== null &&
         existing.synced &&
-        existing.watchlistedAt !== null &&
-        remoteWatchlistedAt !== null &&
         remoteWatchlistedAt === existing.watchlistedAt;
 
       if (unchanged && existing) {

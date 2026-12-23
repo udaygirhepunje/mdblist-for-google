@@ -4,6 +4,7 @@ import {
   type AuthService,
   type CreateAuthServiceOptions,
   type GetValidAccessTokenOptions,
+  type SignOutListener,
 } from './service';
 
 let defaultAuthService: AuthService | null = null;
@@ -36,6 +37,7 @@ export {
   type AuthService,
   type CreateAuthServiceOptions,
   type GetValidAccessTokenOptions,
+  type SignOutListener,
 };
 export { createPkceAdapter } from './adapters/pkceAdapter';
 export {

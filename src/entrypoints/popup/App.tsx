@@ -171,7 +171,7 @@ export function App() {
         setError(result.error.message);
       }
     } catch {
-      setError('Could not start sign in. Please try again.');
+      setError('Could not start sign-in. Try again.');
     } finally {
       setBusyAction(null);
     }
@@ -192,7 +192,7 @@ export function App() {
         setError(result.error.message);
       }
     } catch {
-      setError('Could not start device code sign in.');
+      setError('Could not start device code sign-in.');
     } finally {
       setBusyAction(null);
     }
@@ -207,7 +207,7 @@ export function App() {
       setDeviceFlow(result.deviceFlow);
       setError(null);
     } catch {
-      setError('Could not cancel device code sign in.');
+      setError('Could not cancel device code sign-in.');
     } finally {
       setBusyAction(null);
     }
@@ -254,7 +254,7 @@ export function App() {
       setDeviceFlow({ status: 'idle' });
       setStatusMessage('Signed out of MDBList.');
     } catch {
-      setError('Could not sign out. Please try again.');
+      setError('Could not sign out. Try again.');
     } finally {
       setBusyAction(null);
     }
@@ -278,7 +278,7 @@ export function App() {
       );
     } catch {
       setSettings(previous);
-      setError('Could not save settings. Please try again.');
+      setError('Could not save settings. Try again.');
     } finally {
       setSavingSettings(false);
     }
@@ -417,7 +417,7 @@ export function App() {
               from Google Search.
             </p>
             <p class="popup-meta">
-              This extension talks directly to MDBList with your own sign in. It
+              This extension talks directly to MDBList with your own account. It
               requests watchlist and profile access.
             </p>
 

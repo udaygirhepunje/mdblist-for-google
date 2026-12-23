@@ -1,5 +1,7 @@
+import { buildCacheKey, toCacheableLookupResult } from './cache';
 import type { MdblistClient } from './client';
 import { toMdblistErrorPayload } from './errors';
+import { normalizeTitleForMatch } from './search';
 import type {
   FallbackSearchHandler,
   MediaLookupCache,
@@ -23,8 +25,17 @@ export interface MediaCoordinator {
   toggleWatchlist(input: WatchlistToggleInput): Promise<WatchlistToggleResult>;
 }
 
-function buildImdbCacheKey(input: MediaLookupInput): string {
-  return `imdb:${input.mediaTypeHint}:${(input.imdbId ?? '').trim().toLowerCase()}`;
+function buildImdbCacheKey(input: MediaLookupInput, imdbId: string): string {
+  return buildCacheKey(['imdb', input.mediaTypeHint, imdbId]);
+}
+
+function buildSearchCacheKey(input: MediaLookupInput): string {
+  const normalizedTitle = normalizeTitleForMatch(input.title);
+  const yearPart =
+    input.year !== undefined && Number.isFinite(input.year)
+      ? String(Math.trunc(input.year))
+      : 'any';
+  return buildCacheKey(['search', normalizedTitle, yearPart]);
 }
 
 export function createMediaCoordinator(
@@ -65,6 +76,42 @@ export function createMediaCoordinator(
     return result;
   }
 
+  async function writeCacheIfCacheable(
+    cacheKey: string,
+    result: MediaLookupResult,
+  ): Promise<void> {
+    if (!cache) {
+      return;
+    }
+    const cacheable = toCacheableLookupResult(result);
+    if (!cacheable) {
+      return;
+    }
+    await cache.set(cacheKey, cacheable);
+  }
+
+  async function runDeduplicatedLookup(
+    cacheKey: string,
+    runner: () => Promise<MediaLookupResult>,
+  ): Promise<MediaLookupResult> {
+    const existing = inFlightLookups.get(cacheKey);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = runner()
+      .catch((error): MediaLookupResult => ({
+        status: 'error',
+        error: toMdblistErrorPayload(error),
+      }))
+      .finally(() => {
+        inFlightLookups.delete(cacheKey);
+      });
+
+    inFlightLookups.set(cacheKey, promise);
+    return promise;
+  }
+
   async function performImdbLookup(
     input: MediaLookupInput,
     imdbId: string,
@@ -80,42 +127,53 @@ export function createMediaCoordinator(
     const outcome = await client.lookupByImdbId(imdbId, input.mediaTypeHint);
 
     if (outcome.status === 'unsupported_episode') {
-      return {
+      const unsupported: MediaLookupResult = {
         status: 'unsupported_episode',
         reason: outcome.reason,
       };
+      await writeCacheIfCacheable(cacheKey, unsupported);
+      return unsupported;
     }
 
     if (outcome.status === 'not_found') {
-      if (fallbackSearch) {
-        return fallbackSearch(input);
-      }
-      return {
-        status: 'not_found',
-        query: input.title,
-        ...(input.year !== undefined ? { year: input.year } : {}),
-      };
+      const fallbackResult: MediaLookupResult = fallbackSearch
+        ? await fallbackSearch(input)
+        : {
+            status: 'not_found',
+            query: input.title,
+            ...(input.year !== undefined ? { year: input.year } : {}),
+          };
+      const hydrated = await applyWatchlistMembership(fallbackResult);
+      await writeCacheIfCacheable(cacheKey, hydrated);
+      return hydrated;
     }
 
-    const inWatchlist = watchlistStore
-      ? await watchlistStore.hasItem(outcome.candidate)
-      : false;
-
-    const result: MediaLookupResult = {
+    const result = await applyWatchlistMembership({
       status: 'resolved',
-      candidate: {
-        ...outcome.candidate,
-        inWatchlist,
-      },
-      inWatchlist,
+      candidate: outcome.candidate,
+      inWatchlist: false,
       source: outcome.source,
-    };
+    });
 
+    await writeCacheIfCacheable(cacheKey, result);
+    return result;
+  }
+
+  async function performFallbackLookup(
+    input: MediaLookupInput,
+    cacheKey: string,
+  ): Promise<MediaLookupResult> {
     if (cache) {
-      await cache.set(cacheKey, result);
+      const cached = await cache.get(cacheKey);
+      if (cached) {
+        return applyWatchlistMembership(cached);
+      }
     }
 
-    return result;
+    const fallbackResult = await fallbackSearch!(input);
+    const hydrated = await applyWatchlistMembership(fallbackResult);
+    await writeCacheIfCacheable(cacheKey, hydrated);
+    return hydrated;
   }
 
   async function lookupMedia(input: MediaLookupInput): Promise<MediaLookupResult> {
@@ -127,14 +185,10 @@ export function createMediaCoordinator(
     const imdbId = input.imdbId?.trim().toLowerCase();
     if (!imdbId) {
       if (fallbackSearch) {
-        try {
-          return await fallbackSearch(input);
-        } catch (error) {
-          return {
-            status: 'error',
-            error: toMdblistErrorPayload(error),
-          };
-        }
+        const searchCacheKey = buildSearchCacheKey(input);
+        return runDeduplicatedLookup(searchCacheKey, () =>
+          performFallbackLookup(input, searchCacheKey),
+        );
       }
       return {
         status: 'needs_search',
@@ -143,23 +197,10 @@ export function createMediaCoordinator(
       };
     }
 
-    const cacheKey = buildImdbCacheKey({ ...input, imdbId });
-    const existing = inFlightLookups.get(cacheKey);
-    if (existing) {
-      return existing;
-    }
-
-    const promise = performImdbLookup(input, imdbId, cacheKey)
-      .catch((error): MediaLookupResult => ({
-        status: 'error',
-        error: toMdblistErrorPayload(error),
-      }))
-      .finally(() => {
-        inFlightLookups.delete(cacheKey);
-      });
-
-    inFlightLookups.set(cacheKey, promise);
-    return promise;
+    const cacheKey = buildImdbCacheKey(input, imdbId);
+    return runDeduplicatedLookup(cacheKey, () =>
+      performImdbLookup(input, imdbId, cacheKey),
+    );
   }
 
   async function toggleWatchlist(

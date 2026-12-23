@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import type { MdblistErrorPayload, MediaCandidate } from '../shared/types';
+import { formatCandidateMeta, formatTypeBadge } from './format';
 
 export interface DisambiguationPickerProps {
   id?: string;
@@ -8,6 +9,7 @@ export interface DisambiguationPickerProps {
   isSearching?: boolean;
   hasSearched?: boolean;
   error?: MdblistErrorPayload | null;
+  signInHint?: string;
   heading?: string;
   onSearch: (query: string) => void;
   onSelect: (candidate: MediaCandidate) => void;
@@ -26,24 +28,6 @@ export function getMdblistItemUrl(candidate: MediaCandidate): string {
   return `https://mdblist.com/?q=${encodeURIComponent(candidate.title)}`;
 }
 
-function formatTypeBadge(candidate: MediaCandidate): string {
-  return candidate.mediaType === 'movie' ? 'Movie' : 'TV show';
-}
-
-function formatCandidateMeta(candidate: MediaCandidate): string | null {
-  const parts: string[] = [];
-  if (candidate.year !== undefined) {
-    parts.push(String(candidate.year));
-  }
-  if (candidate.score !== undefined) {
-    parts.push(`Score ${Math.round(candidate.score)}`);
-  }
-  if (candidate.imdbId) {
-    parts.push(`IMDb ${candidate.imdbId}`);
-  }
-  return parts.length > 0 ? parts.join(' / ') : null;
-}
-
 function isSafePosterUrl(url: string | undefined): url is string {
   return Boolean(url && (url.startsWith('https://') || url.startsWith('http://')));
 }
@@ -55,6 +39,7 @@ export function DisambiguationPicker({
   isSearching = false,
   hasSearched = false,
   error = null,
+  signInHint,
   heading = 'Choose a match on MDBList',
   onSearch,
   onSelect,
@@ -266,6 +251,9 @@ export function DisambiguationPicker({
               Sign in to MDBList
             </button>
           ) : null}
+          {error.kind === 'unauthorized' && signInHint ? (
+            <p class="gtm-note">{signInHint}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -286,7 +274,7 @@ export function DisambiguationPicker({
         >
           {candidates.map((candidate, index) => {
             const isActive = index === activeIndex;
-            const meta = formatCandidateMeta(candidate);
+            const meta = formatCandidateMeta(candidate, { includeYear: true });
             const showPoster = isSafePosterUrl(candidate.posterUrl);
             const key = `${candidate.mediaType}:${candidate.mdblistId ?? candidate.imdbId ?? candidate.tmdbId ?? index}`;
 

@@ -100,6 +100,7 @@ export {
   DEFAULT_LOOKUP_CACHE_MAX_ENTRIES,
   DEFAULT_LOOKUP_CACHE_TTL_MS,
   LOOKUP_CACHE_STORAGE_KEY,
+  toCacheableLookupResult,
   type CreateMediaLookupCacheOptions,
   type ExtendedMediaLookupCache,
 } from './cache';

@@ -8,10 +8,10 @@ vi.mock('webextension-polyfill', () => ({
   },
 }));
 
-import {
-  SHADOW_HOST_ATTRIBUTE,
-  ensureShadowSmokeHost,
-} from '../../entrypoints/content';
+import contentScript, { SHADOW_HOST_ATTRIBUTE } from '../../entrypoints/content';
+import { mountCard, unmountCard } from '../../google/mount';
+import { MOVIE_WITH_IMDB_SPLIT_LAYOUT } from '../../google/__tests__/fixtures';
+import { detectGoogleMedia } from '../../google/detector';
 import {
   EXTENSION_HOST_PERMISSIONS,
   FIREFOX_GECKO_ID,
@@ -54,17 +54,23 @@ describe('extension scaffold contracts', () => {
     expect(isExtensionMessage('PING')).toBe(false);
   });
 
-  it('mounts an isolated Shadow DOM host idempotently', () => {
-    document.body.innerHTML = '';
+  it('mounts an isolated Shadow DOM host via mountCard without dead smoke-host exports', () => {
+    expect('ensureShadowSmokeHost' in contentScript).toBe(false);
 
-    const first = ensureShadowSmokeHost(document);
-    const second = ensureShadowSmokeHost(document);
+    document.body.innerHTML = MOVIE_WITH_IMDB_SPLIT_LAYOUT;
+    const detection = detectGoogleMedia(document);
+    expect(detection.kind).toBe('media');
+    if (detection.kind !== 'media') return;
 
-    expect(first).not.toBeNull();
-    expect(second).toBe(first);
+    const first = mountCard(detection, document);
+    const second = mountCard(detection, document);
+
+    expect(second.host).toBe(first.host);
     expect(document.querySelectorAll(`[${SHADOW_HOST_ATTRIBUTE}]`)).toHaveLength(1);
-    expect(first?.hasAttribute('hidden')).toBe(true);
-    expect(first?.shadowRoot?.textContent).toBe('Google to MDBList ready');
-    expect(document.body.textContent).toBe('');
+    expect(first.host.shadowRoot).not.toBeNull();
+    expect(first.container.parentNode).toBe(first.shadowRoot);
+
+    unmountCard(document);
+    expect(document.querySelectorAll(`[${SHADOW_HOST_ATTRIBUTE}]`)).toHaveLength(0);
   });
 });

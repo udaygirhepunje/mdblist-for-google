@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearAuthStorage } from '../../auth/storage';
-import type { StorageAreaLike } from '../../auth/types';
+import { createAuthService } from '../../auth/service';
+import { clearAuthStorage, setStoredTokens } from '../../auth/storage';
+import type { IdentityLike, StorageAreaLike } from '../../auth/types';
 import {
   createMediaLookupCache,
   DEFAULT_LOOKUP_CACHE_TTL_MS,
@@ -8,6 +9,7 @@ import {
 } from '../cache';
 import { createMdblistClient } from '../client';
 import { createMediaCoordinator } from '../coordinator';
+import { createMdblistSearch } from '../search';
 import {
   createWatchlistSnapshotStore,
   WATCHLIST_SNAPSHOT_STORAGE_KEY,
@@ -242,7 +244,7 @@ describe('watchlist snapshot store', () => {
     expect(await store.hasItem(breakingBad)).toBe(true);
   });
 
-  it('refetches /watchlist/items after 30m when stored watchlistedAt was null', async () => {
+  it('skips /watchlist/items after 30m when synced empty watchlist watchlistedAt stays null, and refetches if it changes', async () => {
     const storage = createMemoryStorage({
       [WATCHLIST_SNAPSHOT_STORAGE_KEY]: {
         ids: [],
@@ -251,11 +253,14 @@ describe('watchlist snapshot store', () => {
         synced: true,
       },
     });
-    const nowMs = 1_000 + WATCHLIST_STALE_AFTER_MS;
+    let nowMs = 1_000 + WATCHLIST_STALE_AFTER_MS;
 
     const fetchFn = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ watchlisted_at: null }))
+      .mockResolvedValueOnce(
+        jsonResponse({ watchlisted_at: '2026-12-23T12:00:00.000Z' }),
+      )
       .mockResolvedValueOnce(
         jsonResponse({
           movies: [{ tmdb: 693134 }],
@@ -270,9 +275,18 @@ describe('watchlist snapshot store', () => {
       now: () => nowMs,
     });
 
-    const result = await store.ensureSynced();
-    expect(result).toEqual({ status: 'synced', count: 1 });
-    expect(fetchFn).toHaveBeenCalledTimes(2);
+    const unchangedResult = await store.ensureSynced();
+    expect(unchangedResult).toEqual({ status: 'up_to_date' });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(String(fetchFn.mock.calls[0]?.[0])).toBe(
+      'https://api.mdblist.com/sync/last_activities',
+    );
+    expect((await store.getSnapshot())?.lastCheckedAt).toBe(nowMs);
+
+    nowMs += WATCHLIST_STALE_AFTER_MS;
+    const changedResult = await store.ensureSynced();
+    expect(changedResult).toEqual({ status: 'synced', count: 1 });
+    expect(fetchFn).toHaveBeenCalledTimes(3);
     expect(await store.hasItem(dune)).toBe(true);
   });
 
@@ -617,5 +631,268 @@ describe('coordinator integration with snapshot and cache', () => {
     expect(String(fetchFn.mock.calls[3]?.[0])).toBe(
       'https://api.mdblist.com/sync/last_activities',
     );
+  });
+
+  it('caches and deduplicates missing-imdbId fallback searches, strips inWatchlist in cache, and refreshes membership on read', async () => {
+    const storage = createMemoryStorage({
+      [WATCHLIST_SNAPSHOT_STORAGE_KEY]: {
+        ids: [],
+        watchlistedAt: '2026-12-23T10:00:00.000Z',
+        lastCheckedAt: 1_000_000,
+        synced: true,
+      },
+    });
+    const nowMs = 1_000_000;
+
+    const fetchFn = vi.fn<typeof fetch>(async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/search/any')) {
+        return jsonResponse({
+          search: [
+            {
+              type: 'movie',
+              title: 'Dune: Part Two',
+              year: 2024,
+              ids: { imdbid: 'tt15239678', tmdbid: 693134 },
+            },
+            {
+              type: 'movie',
+              title: 'Dune',
+              year: 2021,
+              ids: { imdbid: 'tt1160419', tmdbid: 438631 },
+            },
+          ],
+          total: 2,
+        });
+      }
+      throw new Error(`Unexpected URL: ${urlStr}`);
+    });
+
+    const watchlistStore = createWatchlistSnapshotStore({
+      storage,
+      fetchFn,
+      now: () => nowMs,
+    });
+    const cache = createMediaLookupCache({
+      storage,
+      now: () => nowMs,
+    });
+    const search = createMdblistSearch({
+      fetchFn,
+      watchlistStore,
+    });
+    const coordinator = createMediaCoordinator({
+      isSignedIn: async () => true,
+      client: createMdblistClient({ fetchFn }),
+      watchlistStore,
+      cache,
+      fallbackSearch: (input) => search.fallbackSearch(input),
+    });
+
+    const [first, second] = await Promise.all([
+      coordinator.lookupMedia({
+        title: 'Dune: Part Two',
+        year: 2024,
+        mediaTypeHint: 'movie',
+      }),
+      coordinator.lookupMedia({
+        title: 'Dune: Part Two',
+        year: 2024,
+        mediaTypeHint: 'movie',
+      }),
+    ]);
+
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(first.status).toBe('ambiguous');
+    expect(second.status).toBe('ambiguous');
+
+    // Stored cache entry strips mutable inWatchlist flag from candidates.
+    const rawCache = storage.data[LOOKUP_CACHE_STORAGE_KEY] as Record<
+      string,
+      { value: MediaLookupResult }
+    >;
+    const cachedEntry = rawCache['search:dune part two:2024']?.value;
+    expect(cachedEntry?.status).toBe('ambiguous');
+    if (cachedEntry?.status === 'ambiguous') {
+      expect(cachedEntry.candidates[0]?.inWatchlist).toBeUndefined();
+      expect(cachedEntry.candidates[1]?.inWatchlist).toBeUndefined();
+    }
+
+    // Mutate watchlist membership locally; repeat lookup hits cache (0 fetches) and hydrates live flag.
+    await watchlistStore.setItem(dune, true);
+    const repeat = await coordinator.lookupMedia({
+      title: 'Dune Part Two',
+      year: 2024,
+      mediaTypeHint: 'movie',
+    });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(repeat.status).toBe('ambiguous');
+    if (repeat.status === 'ambiguous') {
+      expect(repeat.candidates[0]?.inWatchlist).toBe(true);
+      expect(repeat.candidates[1]?.inWatchlist).toBe(false);
+    }
+  });
+
+  it('caches fallback results after an IMDb 404 under the imdb key', async () => {
+    const storage = createMemoryStorage({
+      [WATCHLIST_SNAPSHOT_STORAGE_KEY]: {
+        ids: [],
+        watchlistedAt: '2026-12-23T10:00:00.000Z',
+        lastCheckedAt: 1_000_000,
+        synced: true,
+      },
+    });
+    const fetchFn = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes('/imdb/movie/tt9999999/')) {
+        return jsonResponse({ error: 'Not found' }, { status: 404 });
+      }
+      return jsonResponse({
+        search: [
+          {
+            type: 'movie',
+            title: 'Dune: Part Two',
+            year: 2024,
+            ids: { imdbid: 'tt15239678', tmdbid: 693134 },
+          },
+        ],
+        total: 1,
+      });
+    });
+
+    const watchlistStore = createWatchlistSnapshotStore({
+      storage,
+      fetchFn,
+      now: () => 1_000_000,
+    });
+    const cache = createMediaLookupCache({ storage, now: () => 1_000_000 });
+    const search = createMdblistSearch({ fetchFn, watchlistStore });
+    const coordinator = createMediaCoordinator({
+      isSignedIn: async () => true,
+      client: createMdblistClient({ fetchFn }),
+      watchlistStore,
+      cache,
+      fallbackSearch: (input) => search.fallbackSearch(input),
+    });
+
+    const first = await coordinator.lookupMedia({
+      title: 'Dune: Part Two',
+      year: 2024,
+      imdbId: 'tt9999999',
+      mediaTypeHint: 'movie',
+    });
+    expect(first.status).toBe('resolved');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+
+    const repeat = await coordinator.lookupMedia({
+      title: 'Dune: Part Two',
+      year: 2024,
+      imdbId: 'tt9999999',
+      mediaTypeHint: 'movie',
+    });
+    expect(repeat.status).toBe('resolved');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not cache transient error results from fallback search', async () => {
+    const storage = createMemoryStorage();
+    const cache = createMediaLookupCache({ storage, now: () => 1_000_000 });
+    const fetchFn = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        jsonResponse({ error: 'Temporary outage' }, { status: 503 }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          search: [
+            {
+              type: 'movie',
+              title: 'Arrival',
+              year: 2016,
+              ids: { imdbid: 'tt2543164', tmdbid: 329865 },
+            },
+          ],
+          total: 1,
+        }),
+      );
+
+    const search = createMdblistSearch({ fetchFn });
+    const coordinator = createMediaCoordinator({
+      isSignedIn: async () => true,
+      client: createMdblistClient({ fetchFn }),
+      cache,
+      fallbackSearch: (input) => search.fallbackSearch(input),
+    });
+
+    const first = await coordinator.lookupMedia({
+      title: 'Arrival',
+      year: 2016,
+      mediaTypeHint: 'movie',
+    });
+    expect(first.status).toBe('error');
+    expect(await cache.get('search:arrival:2016')).toBeNull();
+
+    await cache.set('search:manual-err:any', first);
+    expect(await cache.get('search:manual-err:any')).toBeNull();
+
+    const second = await coordinator.lookupMedia({
+      title: 'Arrival',
+      year: 2016,
+      mediaTypeHint: 'movie',
+    });
+    expect(second.status).toBe('resolved');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('prevents an in-flight ensureSynced from restoring stale snapshot when auth.signOut() runs', async () => {
+    const storage = createMemoryStorage();
+    await setStoredTokens(storage, {
+      accessToken: 'tok-abc',
+      expiresAt: Date.now() + 60_000,
+    });
+
+    let resolveActivities!: (res: Response) => void;
+    const activitiesPromise = new Promise<Response>((resolve) => {
+      resolveActivities = resolve;
+    });
+
+    const fetchFn = vi.fn<typeof fetch>((url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/sync/last_activities')) {
+        return activitiesPromise;
+      }
+      if (urlStr.includes('/watchlist/items')) {
+        return Promise.resolve(jsonResponse({ movies: [{ tmdb: 693134 }], shows: [] }));
+      }
+      return Promise.resolve(jsonResponse({}, { status: 200 }));
+    });
+
+    const identity: IdentityLike = {
+      getRedirectURL: () => 'https://example.invalid/callback',
+      launchWebAuthFlow: async () => undefined,
+    };
+
+    const watchlistStore = createWatchlistSnapshotStore({
+      storage,
+      fetchFn,
+      now: () => 5_000,
+    });
+    const auth = createAuthService({
+      storage,
+      identity,
+      fetchFn,
+      clientId: 'client-123',
+    });
+    auth.onSignOut(() => watchlistStore.clear());
+
+    const syncPromise = watchlistStore.ensureSynced();
+    await auth.signOut();
+
+    resolveActivities(
+      jsonResponse({ watchlisted_at: '2026-12-23T10:00:00.000Z' }),
+    );
+    await syncPromise;
+
+    expect(await watchlistStore.getSnapshot()).toBeNull();
+    expect(storage.data[WATCHLIST_SNAPSHOT_STORAGE_KEY]).toBeUndefined();
   });
 });

@@ -295,6 +295,62 @@ describe('lazy lookup content script behavior', () => {
     );
     expect(lookupCalls).toHaveLength(1);
   });
+
+  it('shows signInHint in picker and ready card when AUTH_OPEN_POPUP rejects after a picker 401', async () => {
+    document.body.innerHTML = MOVIE_WITH_IMDB_SPLIT_LAYOUT;
+    sendMessageMock.mockImplementation(async (message: { type: string }) => {
+      if (message.type === 'SETTINGS_GET') {
+        return { lazyLookup: false };
+      }
+      if (message.type === 'MEDIA_LOOKUP') {
+        return {
+          status: 'resolved',
+          candidate: SAMPLE_MOVIE,
+          inWatchlist: false,
+          source: 'imdb',
+        };
+      }
+      if (message.type === 'MEDIA_SEARCH') {
+        return {
+          status: 'unauthenticated',
+        };
+      }
+      if (message.type === 'AUTH_OPEN_POPUP') {
+        throw new Error('popup blocked');
+      }
+      return undefined;
+    });
+
+    startContent();
+    await flushAsync();
+    await flushAsync();
+
+    const shadow = document.querySelector<HTMLElement>(
+      `[${SHADOW_HOST_ATTRIBUTE}]`,
+    )!.shadowRoot!;
+    const wrongMatchBtn = shadow.querySelector<HTMLButtonElement>(
+      '[data-gtm-picker-trigger="true"]',
+    )!;
+    wrongMatchBtn.click();
+    await flushAsync();
+    await flushAsync();
+
+    const picker = shadow.querySelector<HTMLElement>('[role="dialog"]')!;
+    const pickerSignInBtn = picker.querySelector<HTMLButtonElement>(
+      '.gtm-picker-error .gtm-btn-primary',
+    )!;
+    expect(pickerSignInBtn.textContent).toContain('Sign in to MDBList');
+
+    pickerSignInBtn.click();
+    await flushAsync();
+    await flushAsync();
+
+    expect(picker.querySelector('.gtm-note')?.textContent).toContain(
+      'browser toolbar',
+    );
+    const cardNotes = shadow.querySelectorAll('.gtm-note');
+    expect(cardNotes.length).toBeGreaterThanOrEqual(2);
+  });
 });
 
 describe('accessibility attributes, keyboard flow, and focus management', () => {
@@ -499,6 +555,32 @@ describe('accessibility attributes, keyboard flow, and focus management', () => 
     expect(dialog.getAttribute('aria-busy')).toBe('true');
     expect(host.querySelector('[role="status"]')?.textContent).toContain(
       'Searching MDBList',
+    );
+  });
+
+  it('renders signInHint inside DisambiguationPicker on unauthorized errors', () => {
+    mountUi(
+      h(DisambiguationPicker, {
+        id: 'picker-unauth',
+        initialQuery: 'Dune',
+        candidates: [],
+        error: {
+          kind: 'unauthorized',
+          message: 'Your MDBList session expired. Sign in again.',
+        },
+        signInHint: 'Click the Google to MDBList icon in your browser toolbar to sign in.',
+        onSearch: vi.fn(),
+        onSelect: vi.fn(),
+        onClose: vi.fn(),
+        onSignInClick: vi.fn(),
+      }),
+    );
+
+    expect(host.querySelector('.gtm-picker-error .gtm-btn-primary')?.textContent).toContain(
+      'Sign in to MDBList',
+    );
+    expect(host.querySelector('.gtm-picker-error .gtm-note')?.textContent).toBe(
+      'Click the Google to MDBList icon in your browser toolbar to sign in.',
     );
   });
 });

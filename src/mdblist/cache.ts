@@ -1,5 +1,5 @@
 import type { StorageAreaLike } from '../auth/types';
-import type { MediaLookupResult } from '../shared/types';
+import type { MediaCandidate, MediaLookupResult } from '../shared/types';
 import { CACHE_STORAGE_PREFIX, type MediaLookupCache } from './types';
 
 export const LOOKUP_CACHE_STORAGE_KEY = `${CACHE_STORAGE_PREFIX}lookup_v1`;
@@ -92,6 +92,41 @@ export function buildCacheKey(parts: string[]): string {
   return parts.map((part) => part.trim().toLowerCase()).join(':');
 }
 
+function stripCandidateWatchlist(candidate: MediaCandidate): MediaCandidate {
+  const { inWatchlist: _inWatchlist, ...rest } = candidate;
+  return rest;
+}
+
+/**
+ * Strips mutable `inWatchlist` flags and excludes transient/non-cacheable
+ * lookup results (`error`, `needs_search`, `unauthenticated`).
+ */
+export function toCacheableLookupResult(
+  result: MediaLookupResult,
+): MediaLookupResult | null {
+  switch (result.status) {
+    case 'resolved':
+      return {
+        status: 'resolved',
+        candidate: stripCandidateWatchlist(result.candidate),
+        inWatchlist: false,
+        source: result.source,
+      };
+    case 'ambiguous':
+      return {
+        ...result,
+        candidates: result.candidates.map(stripCandidateWatchlist),
+      };
+    case 'not_found':
+    case 'unsupported_episode':
+      return result;
+    case 'error':
+    case 'needs_search':
+    case 'unauthenticated':
+      return null;
+  }
+}
+
 export function createMediaLookupCache(
   options: CreateMediaLookupCacheOptions,
 ): ExtendedMediaLookupCache {
@@ -132,12 +167,17 @@ export function createMediaLookupCache(
   }
 
   async function set(key: string, value: MediaLookupResult): Promise<void> {
+    const cacheable = toCacheableLookupResult(value);
+    if (!cacheable) {
+      return;
+    }
+
     const map = await readMap();
     const nowMs = now();
 
     pruneExpired(map, nowMs);
     map[key] = {
-      value,
+      value: cacheable,
       expiresAt: nowMs + ttlMs,
       accessedAt: nowMs,
     };

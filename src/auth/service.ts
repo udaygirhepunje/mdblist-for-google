@@ -45,6 +45,8 @@ export interface GetValidAccessTokenOptions {
   forceRefresh?: boolean;
 }
 
+export type SignOutListener = () => void | Promise<void>;
+
 export interface AuthService {
   getStatus(): Promise<AuthStatus>;
   getDeviceFlowState(): DeviceCodeState;
@@ -53,6 +55,7 @@ export interface AuthService {
   cancelDeviceCodeFlow(): DeviceCodeState;
   refreshAccount(): Promise<AuthStatus>;
   signOut(): Promise<AuthStatus>;
+  onSignOut(listener: SignOutListener): () => void;
   getValidAccessToken(options?: GetValidAccessTokenOptions): Promise<string>;
   authenticatedFetch(
     input: string | URL,
@@ -65,6 +68,7 @@ export interface CreateAuthServiceOptions
     Partial<Omit<AuthDependencies, 'storage' | 'identity'>> {
   pkceAdapter?: AuthAdapter;
   deviceCodeAdapter?: DeviceCodeAdapter;
+  onSignOut?: SignOutListener;
 }
 
 function toStoredTokens(
@@ -122,6 +126,27 @@ export function createAuthService(
   let deviceFlowState: DeviceCodeState = { status: 'idle' };
   let deviceAbortController: AbortController | null = null;
   let deviceRunId = 0;
+  const signOutListeners = new Set<SignOutListener>();
+  if (options.onSignOut) {
+    signOutListeners.add(options.onSignOut);
+  }
+
+  function onSignOut(listener: SignOutListener): () => void {
+    signOutListeners.add(listener);
+    return () => {
+      signOutListeners.delete(listener);
+    };
+  }
+
+  async function notifySignOutListeners(): Promise<void> {
+    for (const listener of signOutListeners) {
+      try {
+        await listener();
+      } catch {
+        // Best-effort cleanup; always proceed to clear auth storage.
+      }
+    }
+  }
 
   function requireClientId(): string {
     if (!deps.clientId) {
@@ -493,6 +518,9 @@ export function createAuthService(
   async function signOut(): Promise<AuthStatus> {
     cancelDeviceCodeFlow();
     const tokens = await getStoredTokens(deps.storage);
+    // Notify listeners (e.g. watchlist snapshot store) before any async revocation
+    // so an in-flight sync completing during sign-out cannot write stale data back.
+    await notifySignOutListeners();
 
     try {
       if (tokens?.accessToken && deps.clientId) {
@@ -531,6 +559,7 @@ export function createAuthService(
     cancelDeviceCodeFlow,
     refreshAccount,
     signOut,
+    onSignOut,
     getValidAccessToken,
     authenticatedFetch,
   };

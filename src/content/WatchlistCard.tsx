@@ -1,10 +1,12 @@
 import { useId, useRef } from 'preact/hooks';
+import type { Ref } from 'preact';
 import type {
   MdblistErrorPayload,
   MediaCandidate,
   WatchlistAction,
 } from '../shared/types';
 import { DisambiguationPicker } from './DisambiguationPicker';
+import { formatCandidateMeta, formatTypeBadge } from './format';
 
 export type PickerOpenMode = 'ambiguous' | 'wrong_match' | 'manual_search';
 
@@ -15,6 +17,7 @@ export interface PickerState {
   isSearching: boolean;
   hasSearched: boolean;
   error: MdblistErrorPayload | null;
+  signInHint?: string;
 }
 
 export type WatchlistCardState =
@@ -98,21 +101,6 @@ function formatCandidateTitle(candidate: MediaCandidate): string {
   return candidate.year ? `${candidate.title} (${candidate.year})` : candidate.title;
 }
 
-function formatCandidateMeta(candidate: MediaCandidate): string | null {
-  const parts: string[] = [];
-  if (candidate.imdbId) {
-    parts.push(`IMDb ${candidate.imdbId}`);
-  }
-  if (candidate.score !== undefined) {
-    parts.push(`Score ${Math.round(candidate.score)}`);
-  }
-  return parts.length > 0 ? parts.join(' / ') : null;
-}
-
-function formatTypeBadge(candidate: MediaCandidate): string {
-  return candidate.mediaType === 'movie' ? 'Movie' : 'TV show';
-}
-
 function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
   const meta = formatCandidateMeta(candidate);
   return (
@@ -123,6 +111,72 @@ function CandidateDetails({ candidate }: { candidate: MediaCandidate }) {
       </div>
       <p class="gtm-media-title">{formatCandidateTitle(candidate)}</p>
       {meta ? <p class="gtm-meta">{meta}</p> : null}
+    </>
+  );
+}
+
+interface CandidateFeedbackProps {
+  triggerRef: Ref<HTMLButtonElement>;
+  showPicker: boolean;
+  pickerId: string;
+  inlineError?: MdblistErrorPayload;
+  signInHint?: string;
+  onOpenPicker?: (mode: PickerOpenMode) => void;
+  onDismissError: () => void;
+  onSignInClick: () => void;
+  onAlertKeyDown: (event: KeyboardEvent) => void;
+}
+
+function CandidateFeedback({
+  triggerRef,
+  showPicker,
+  pickerId,
+  inlineError,
+  signInHint,
+  onOpenPicker,
+  onDismissError,
+  onSignInClick,
+  onAlertKeyDown,
+}: CandidateFeedbackProps) {
+  return (
+    <>
+      {onOpenPicker ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          class="gtm-link-btn"
+          data-gtm-picker-trigger="true"
+          aria-expanded={showPicker}
+          aria-haspopup="dialog"
+          aria-controls={showPicker ? pickerId : undefined}
+          onClick={() => onOpenPicker('wrong_match')}
+        >
+          Wrong match?
+        </button>
+      ) : null}
+      {inlineError ? (
+        <div class="gtm-alert" role="alert" onKeyDown={onAlertKeyDown}>
+          <span>{inlineError.message}</span>
+          <button
+            type="button"
+            class="gtm-dismiss-btn"
+            aria-label="Dismiss error"
+            onClick={onDismissError}
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
+      {inlineError?.kind === 'unauthorized' ? (
+        <button
+          type="button"
+          class="gtm-btn gtm-btn-secondary"
+          onClick={onSignInClick}
+        >
+          Sign in to MDBList
+        </button>
+      ) : null}
+      {signInHint ? <p class="gtm-note">{signInHint}</p> : null}
     </>
   );
 }
@@ -275,43 +329,17 @@ export function WatchlistCard({
             <PlusIcon />
             <span>Add to MDBList watchlist</span>
           </button>
-          {onOpenPicker ? (
-            <button
-              ref={triggerRef}
-              type="button"
-              class="gtm-link-btn"
-              data-gtm-picker-trigger="true"
-              aria-expanded={showPicker}
-              aria-haspopup="dialog"
-              aria-controls={showPicker ? pickerId : undefined}
-              onClick={() => onOpenPicker('wrong_match')}
-            >
-              Wrong match?
-            </button>
-          ) : null}
-          {state.inlineError ? (
-            <div class="gtm-alert" role="alert" onKeyDown={handleAlertKeyDown}>
-              <span>{state.inlineError.message}</span>
-              <button
-                type="button"
-                class="gtm-dismiss-btn"
-                aria-label="Dismiss error"
-                onClick={onDismissError}
-              >
-                Dismiss
-              </button>
-            </div>
-          ) : null}
-          {state.inlineError?.kind === 'unauthorized' ? (
-            <button
-              type="button"
-              class="gtm-btn gtm-btn-secondary"
-              onClick={onSignInClick}
-            >
-              Sign in to MDBList
-            </button>
-          ) : null}
-          {state.signInHint ? <p class="gtm-note">{state.signInHint}</p> : null}
+          <CandidateFeedback
+            triggerRef={triggerRef}
+            showPicker={showPicker}
+            pickerId={pickerId}
+            inlineError={state.inlineError}
+            signInHint={state.signInHint}
+            onOpenPicker={onOpenPicker}
+            onDismissError={onDismissError}
+            onSignInClick={onSignInClick}
+            onAlertKeyDown={handleAlertKeyDown}
+          />
         </>
       ) : null}
 
@@ -333,43 +361,17 @@ export function WatchlistCard({
               <span>Remove from watchlist</span>
             </span>
           </button>
-          {onOpenPicker ? (
-            <button
-              ref={triggerRef}
-              type="button"
-              class="gtm-link-btn"
-              data-gtm-picker-trigger="true"
-              aria-expanded={showPicker}
-              aria-haspopup="dialog"
-              aria-controls={showPicker ? pickerId : undefined}
-              onClick={() => onOpenPicker('wrong_match')}
-            >
-              Wrong match?
-            </button>
-          ) : null}
-          {state.inlineError ? (
-            <div class="gtm-alert" role="alert" onKeyDown={handleAlertKeyDown}>
-              <span>{state.inlineError.message}</span>
-              <button
-                type="button"
-                class="gtm-dismiss-btn"
-                aria-label="Dismiss error"
-                onClick={onDismissError}
-              >
-                Dismiss
-              </button>
-            </div>
-          ) : null}
-          {state.inlineError?.kind === 'unauthorized' ? (
-            <button
-              type="button"
-              class="gtm-btn gtm-btn-secondary"
-              onClick={onSignInClick}
-            >
-              Sign in to MDBList
-            </button>
-          ) : null}
-          {state.signInHint ? <p class="gtm-note">{state.signInHint}</p> : null}
+          <CandidateFeedback
+            triggerRef={triggerRef}
+            showPicker={showPicker}
+            pickerId={pickerId}
+            inlineError={state.inlineError}
+            signInHint={state.signInHint}
+            onOpenPicker={onOpenPicker}
+            onDismissError={onDismissError}
+            onSignInClick={onSignInClick}
+            onAlertKeyDown={handleAlertKeyDown}
+          />
         </>
       ) : null}
 
@@ -479,6 +481,7 @@ export function WatchlistCard({
           isSearching={picker.isSearching}
           hasSearched={picker.hasSearched}
           error={picker.error}
+          signInHint={picker.signInHint}
           onSearch={onSearchPicker}
           onSelect={handleSelectCandidate}
           onClose={handleClosePicker}
