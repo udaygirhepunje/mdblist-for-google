@@ -395,12 +395,20 @@ describe('accessibility attributes, keyboard flow, and focus management', () => 
         onToggleWatchlist: noop,
         onSignInClick: noop,
         onDismissError: noop,
+        onOpenPicker: noop,
       }),
     );
     expect(host.querySelector('.gtm-card')?.getAttribute('aria-busy')).toBe('true');
     expect(host.querySelector('[role="status"]')?.textContent).toContain(
       'Adding to MDBList watchlist',
     );
+    expect(host.querySelector('.gtm-action-row')).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('.gtm-btn-watchlist')?.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('.gtm-btn-watchlist')?.textContent).toContain(
+      'Adding...',
+    );
+    expect(host.querySelector<HTMLButtonElement>('.gtm-btn-watched')?.disabled).toBe(true);
+    expect(host.querySelector('.gtm-footer-row')).not.toBeNull();
 
     mountUi(
       h(WatchlistCard, {

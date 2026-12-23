@@ -247,12 +247,14 @@ function CandidateFeedback({
 interface WatchedButtonProps {
   candidate: MediaCandidate;
   watchedSaving?: WatchedAction;
+  disabled?: boolean;
   onToggleWatched?: (action: WatchedAction, candidate: MediaCandidate) => void;
 }
 
 function WatchedButton({
   candidate,
   watchedSaving,
+  disabled = false,
   onToggleWatched,
 }: WatchedButtonProps) {
   const isWatched = Boolean(candidate.watched);
@@ -283,6 +285,7 @@ function WatchedButton({
         class="gtm-btn gtm-btn-watched gtm-btn-watched-active"
         aria-label={`Watched. Remove ${candidate.title} from MDBList watched history.`}
         aria-pressed="true"
+        disabled={disabled}
         onClick={() => onToggleWatched?.('unmark', candidate)}
       >
         <span class="gtm-watched-default">
@@ -302,6 +305,7 @@ function WatchedButton({
       class="gtm-btn gtm-btn-secondary gtm-btn-watched"
       aria-label={`Mark ${candidate.title} as watched on MDBList`}
       aria-pressed="false"
+      disabled={disabled}
       onClick={() => onToggleWatched?.('mark', candidate)}
     >
       <EyeIcon />
@@ -545,10 +549,36 @@ export function WatchlistCard({
       {state.kind === 'saving' ? (
         <>
           <CandidateDetails candidate={state.candidate} />
-          <button type="button" class="gtm-btn gtm-btn-secondary" disabled>
-            <span class="gtm-spinner" aria-hidden="true" />
-            <span>{state.pendingAction === 'add' ? 'Adding...' : 'Removing...'}</span>
-          </button>
+          <div class="gtm-action-row">
+            <button
+              type="button"
+              class="gtm-btn gtm-btn-secondary gtm-btn-watchlist"
+              aria-label={
+                state.pendingAction === 'add'
+                  ? `Adding ${state.candidate.title} to MDBList watchlist`
+                  : `Removing ${state.candidate.title} from MDBList watchlist`
+              }
+              disabled
+            >
+              <span class="gtm-spinner" aria-hidden="true" />
+              <span>{state.pendingAction === 'add' ? 'Adding...' : 'Removing...'}</span>
+            </button>
+            <WatchedButton
+              candidate={state.candidate}
+              disabled
+              onToggleWatched={onToggleWatched}
+            />
+          </div>
+          <CandidateFeedback
+            candidate={state.candidate}
+            triggerRef={triggerRef}
+            showPicker={showPicker}
+            pickerId={pickerId}
+            onOpenPicker={onOpenPicker}
+            onDismissError={onDismissError}
+            onSignInClick={onSignInClick}
+            onAlertKeyDown={handleAlertKeyDown}
+          />
         </>
       ) : null}
 
