@@ -66,20 +66,31 @@ export function parseUserRateLimit(payload: unknown): RateLimitSnapshot | null {
     return null;
   }
   const record = payload as Record<string, unknown>;
-  const limit = toFiniteNumber(record.rate_limit);
-  const remaining = toFiniteNumber(record.rate_limit_remaining);
+  const resetAt = normalizeResetTimestamp(record.rate_limit_reset);
+  const directLimit = toFiniteNumber(record.rate_limit);
+  const directRemaining = toFiniteNumber(record.rate_limit_remaining);
 
-  if (limit === null || remaining === null) {
-    return null;
+  if (directLimit !== null && directRemaining !== null) {
+    return {
+      limit: directLimit,
+      remaining: directRemaining,
+      ...(resetAt ? { resetAt } : {}),
+    };
   }
 
-  const resetAt = normalizeResetTimestamp(record.rate_limit_reset);
+  // MDBList /user can also report quota via api_requests (limit) and api_requests_count (used).
+  const apiLimit = toFiniteNumber(record.api_requests);
+  const apiUsed = toFiniteNumber(record.api_requests_count);
 
-  return {
-    limit,
-    remaining,
-    ...(resetAt ? { resetAt } : {}),
-  };
+  if (apiLimit !== null && apiUsed !== null) {
+    return {
+      limit: apiLimit,
+      remaining: Math.max(0, apiLimit - apiUsed),
+      ...(resetAt ? { resetAt } : {}),
+    };
+  }
+
+  return null;
 }
 
 function toSafeAvatarUrl(raw: unknown): string | undefined {
@@ -129,7 +140,15 @@ export function parseUserResponse(
     plan = 'Free';
   }
 
-  const rateLimit = parseUserRateLimit(record) ?? fallbackRateLimit ?? undefined;
+  const bodyRateLimit = parseUserRateLimit(record);
+  const rateLimit = bodyRateLimit
+    ? {
+        ...bodyRateLimit,
+        ...(!bodyRateLimit.resetAt && fallbackRateLimit?.resetAt
+          ? { resetAt: fallbackRateLimit.resetAt }
+          : {}),
+      }
+    : (fallbackRateLimit ?? undefined);
 
   return {
     username,

@@ -247,10 +247,18 @@ export function createAuthService(
   async function persistRateLimitFromHeaders(
     headers: Headers,
   ): Promise<RateLimitSnapshot | null> {
-    const snapshot = parseRateLimitHeaders(headers);
-    if (!snapshot) {
+    const parsed = parseRateLimitHeaders(headers);
+    if (!parsed) {
       return null;
     }
+
+    const existing = parsed.resetAt
+      ? null
+      : await getStoredRateLimit(deps.storage);
+    const snapshot: RateLimitSnapshot =
+      !parsed.resetAt && existing?.resetAt
+        ? { ...parsed, resetAt: existing.resetAt }
+        : parsed;
 
     await setStoredRateLimit(deps.storage, snapshot);
     const existingUser = await getStoredUser(deps.storage);
@@ -462,6 +470,7 @@ export function createAuthService(
   async function fetchAndStoreUser(): Promise<UserSummary> {
     const response = await authenticatedFetch(MDBLIST_USER_URL, {
       method: 'GET',
+      cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
 
@@ -483,9 +492,20 @@ export function createAuthService(
     }
 
     const data = await safeParseJson<unknown>(response);
+    const headerRateLimit = parseRateLimitHeaders(response.headers);
     const existingRateLimit = await getStoredRateLimit(deps.storage);
-    // GET /user returns quota in the JSON body (no X-RateLimit-* headers).
-    const user = parseUserResponse(data, existingRateLimit);
+    const parsedUser = parseUserResponse(data, existingRateLimit);
+    const user: UserSummary = headerRateLimit
+      ? {
+          ...parsedUser,
+          rateLimit: {
+            ...headerRateLimit,
+            ...(!headerRateLimit.resetAt && parsedUser.rateLimit?.resetAt
+              ? { resetAt: parsedUser.rateLimit.resetAt }
+              : {}),
+          },
+        }
+      : parsedUser;
 
     await setStoredUser(deps.storage, user);
     if (user.rateLimit) {

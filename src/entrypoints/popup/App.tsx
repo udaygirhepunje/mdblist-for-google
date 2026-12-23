@@ -308,7 +308,9 @@ export function App() {
       if (result.status) {
         setAuthStatus(result.status);
       }
-      if (!result.ok) {
+      if (result.ok) {
+        setStatusMessage('Quota refreshed.');
+      } else {
         setError(result.error.message);
       }
     } catch {

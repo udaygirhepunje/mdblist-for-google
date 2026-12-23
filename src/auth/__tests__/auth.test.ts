@@ -755,6 +755,94 @@ describe('single-flight token refresh, 401 retry, rate limits, and sign-out', ()
       avatar_url: 'javascript:alert(1)',
     });
     expect(unsafeAvatar.avatarUrl).toBeUndefined();
+
+    const apiRequestsUser = parseUserResponse(
+      {
+        username: 'pat',
+        api_requests: 1000,
+        api_requests_count: 22,
+      },
+      {
+        limit: 1000,
+        remaining: 990,
+        resetAt: '2026-12-24T00:00:00.000Z',
+      },
+    );
+    expect(apiRequestsUser.rateLimit).toEqual({
+      limit: 1000,
+      remaining: 978,
+      resetAt: '2026-12-24T00:00:00.000Z',
+    });
+
+    const overQuotaUser = parseUserResponse({
+      username: 'pat',
+      api_requests: 1000,
+      api_requests_count: 1200,
+    });
+    expect(overQuotaUser.rateLimit).toEqual({
+      limit: 1000,
+      remaining: 0,
+    });
+  });
+
+  it('bypasses HTTP cache and prefers X-RateLimit headers when refreshing /user', async () => {
+    const storage = createMemoryStorage();
+    await storage.set({
+      mdblist_auth_tokens: {
+        accessToken: 'access-1',
+        expiresAt: Date.UTC(2027, 0, 1),
+        scope: 'write',
+        tokenType: 'Bearer',
+        clientId: 'test-client',
+      },
+      mdblist_rate_limit: {
+        limit: 1000,
+        remaining: 999,
+        resetAt: '2026-12-24T00:00:00.000Z',
+      },
+    });
+
+    let capturedCache: RequestCache | undefined;
+    const fetchFn = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input) === MDBLIST_USER_URL) {
+        capturedCache = init?.cache;
+        return new Response(
+          JSON.stringify({
+            username: 'alex',
+            api_requests: 1000,
+            api_requests_count: 50,
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-RateLimit-Limit': '1000',
+              'X-RateLimit-Remaining': '940',
+            },
+          },
+        );
+      }
+      throw new Error(`Unexpected URL: ${String(input)}`);
+    });
+
+    const service = createAuthService({
+      storage,
+      fetchFn,
+      now: () => Date.UTC(2026, 11, 23, 12, 0, 0),
+      clientId: 'test-client',
+      deviceClientId: null,
+    });
+
+    const status = await service.refreshAccount();
+    expect(capturedCache).toBe('no-store');
+    expect(status.state).toBe('signed_in');
+    if (status.state === 'signed_in') {
+      expect(status.user?.rateLimit).toEqual({
+        limit: 1000,
+        remaining: 940,
+        resetAt: '2026-12-24T00:00:00.000Z',
+      });
+    }
   });
 
   it('validates all auth runtime message types', () => {
